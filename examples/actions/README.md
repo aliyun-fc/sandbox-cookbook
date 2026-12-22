@@ -14,7 +14,7 @@ last_updated: 2026-12-22
 
 ## 第一步 · 准备运行环境
 
-打开 [aliyun-fc/fce2b-template-builder](https://github.com/aliyun-fc/fce2b-template-builder)，点击 Use this template，再选择 Create a new repository。可保持私有。把创建的仓库克隆到本机独立目录，确认已启用 Actions。本文核对的[官方版本](https://github.com/aliyun-fc/fce2b-template-builder/tree/25e56dacc96d5d41ef14b1328f4d8681496cac37)包含两份工作流，发布动作在该仓库执行。
+打开 [aliyun-fc/fce2b-template-builder](https://github.com/aliyun-fc/fce2b-template-builder)，点击 Use this template，再选择 Create a new repository。这里复制的是 GitHub 仓库，仓库可保持私有。沙箱模板由该仓库的工作流创建，本地 `main.py` 只做检查。把创建的仓库克隆到本机独立目录，确认已启用 Actions。本文核对的[官方版本](https://github.com/aliyun-fc/fce2b-template-builder/tree/25e56dacc96d5d41ef14b1328f4d8681496cac37)包含两份工作流，发布动作在该仓库执行。
 
 ## 第二步 · 安装本例依赖
 

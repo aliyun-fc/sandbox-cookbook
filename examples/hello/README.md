@@ -4,7 +4,7 @@ last_updated: 2026-12-22
 
 # 运行 Python 并列出临时目录
 
-第一次替换解释器模板时，怎样确认 Python 内核和文件 API 共用文件系统？用 Python 在 /tmp 中创建一个标记，列出匹配文件，输出问候和文件名。
+怎样从本机执行一段远程 Python 代码并核对输出？使用 `pathlib` 在沙箱的 `/tmp` 下写入标记文件，再按文件名查找它，返回问候语和文件名。
 
 ## 做完后怎样判断成功
 
@@ -12,7 +12,7 @@ last_updated: 2026-12-22
 
 ## 第一步 · 准备运行环境
 
-在阿里云控制台开通 Agent Sandbox 极速版，选择支持该能力的地域和 Team。在同一 Team 下准备有效的沙箱 API Key，确认你的身份有权使用目标模板。本例可用内置解释器，也可按第三步复制 Code Interpreter。
+在阿里云控制台开通 Agent Sandbox 极速版，选择支持该能力的地域和 Team。在同一 Team 下准备有效的沙箱 API Key，确认你的身份有权使用目标模板。本例使用内置 Code Interpreter。
 
 实际运行创建一个最长 90 秒的计费实例，关闭互联网出站，业务端口要求流量令牌。
 
@@ -36,20 +36,9 @@ Windows PowerShell 用 `.venv\Scripts\Activate.ps1` 激活。默认命令只检�
 
 填写 SANDBOX_REGION 和 E2B_API_KEY。以杭州为例，地域为 cn-hangzhou，自动绑定 E2B_API_URL 到 https://api.cn-hangzhou.sandbox.aliyuncs.com，E2B_DOMAIN 到 cn-hangzhou.sandbox.aliyuncs.com。若手工设置，两者须匹配同一地域。切换地域时一起更新或移除旧值。
 
-### 复制并使用 Code Interpreter 模板（可选）
+### 使用内置 Code Interpreter
 
-1. 在 Agent Sandbox 控制台选择与 `SANDBOX_REGION` 一致的地域，打开[模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)，找到 **Code Interpreter**。点「查看详情」确认环境符合本例要求。
-2. 点「使用此模板」，填写自己的模板名称，例如 `my-code`，选择与 `E2B_API_KEY` 对应的 Team，点「创建」。已有可用副本时跳过创建。
-3. 进入「极速版 → 沙箱模板」，选择同一 Team，按刚才的名称搜索。等状态变为 `ready`，从模板详情复制**模板 ID**，同时记下**模板名称**。
-4. 在本例 `.env` 中找到 `CODE_TEMPLATE`，推荐填入副本 ID。也可按[模板名称](https://help.aliyun.com/zh/agent-sandbox/template-name)引用。下方两种写法只保留一种，替换尖括号及其中的内容。
-
-```dotenv
-CODE_TEMPLATE=<复制后的模板 ID>
-# 按名称运行时，删除上一行并取消下一行的注释
-# CODE_TEMPLATE=my-code
-```
-
-只填自己 Team 中的副本名称或 ID。不要填市场卡片标题、镜像地址或沙箱实例 ID。未指定时使用内置 `code-interpreter-v1`。
+本例直接使用[官方内置模板](https://help.aliyun.com/zh/agent-sandbox/using-the-cloud-sandbox-via-the-sdk) `code-interpreter-v1`，无需复制或构建。首次运行请留空 `CODE_TEMPLATE`，并检查进程环境和根目录配置中是否已有非空值。非空值会覆盖默认模板，指定的环境必须支持 `run_code`。
 
 ## 第四步 · 执行和核对
 

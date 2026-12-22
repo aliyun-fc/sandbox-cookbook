@@ -36,20 +36,19 @@ Windows PowerShell 用 `.venv\Scripts\Activate.ps1` 激活。默认命令只检�
 
 填写 SANDBOX_REGION 和 E2B_API_KEY。以杭州为例，地域为 cn-hangzhou，自动绑定 E2B_API_URL 到 https://api.cn-hangzhou.sandbox.aliyuncs.com，E2B_DOMAIN 到 cn-hangzhou.sandbox.aliyuncs.com。若手工设置，两者须匹配同一地域。切换地域时一起更新或移除旧值。
 
-### 路径 A · 复制并配置 browser
+### 在控制台准备 browser
 
-1. 在 Agent Sandbox 控制台选择与 `SANDBOX_REGION` 一致的地域，打开[模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)，找到 **browser**。点「查看详情」确认环境符合本例要求。
-2. 点「使用此模板」，填写自己的模板名称，例如 `my-browser`，选择与 `E2B_API_KEY` 对应的 Team，点「创建」。已有可用副本时跳过创建。
-3. 进入「极速版 → 沙箱模板」，选择同一 Team，按刚才的名称搜索。等状态变为 `ready`，从模板详情复制**模板 ID**，同时记下**模板名称**。
-4. 在本例 `.env` 中找到 `BROWSER_TEMPLATE`，推荐填入副本 ID。也可按[模板名称](https://help.aliyun.com/zh/agent-sandbox/template-name)引用。下方两种写法只保留一种，替换尖括号及其中的内容。
+`main.py` 只使用已有模板启动实例。若同一地域和 Team 已有符合要求的就绪模板，直接从第 3 项开始。
+
+1. 在 Agent Sandbox 控制台选择与 `SANDBOX_REGION` 一致的地域，打开[模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)，查找 **browser**，在详情中确认CDP WebSocket 的端口和路径。
+2. 点击「使用此模板」，输入自定义名称（例如 `my-browser`），选择 `E2B_API_KEY` 所属的 Team，点击「创建」。
+3. 进入「极速版 → 沙箱模板」，在该 Team 下按名称搜索。等到状态为 `ready`，从详情页复制模板 ID，替换下方占位符并保存到本例 `.env`。
 
 ```dotenv
-BROWSER_TEMPLATE=<复制后的模板 ID>
-# 按名称运行时，删除上一行并取消下一行的注释
-# BROWSER_TEMPLATE=my-browser
+BROWSER_TEMPLATE=<自己 Team 中的模板 ID>
 ```
 
-只填自己 Team 中的副本名称或 ID。不要填市场卡片标题、镜像地址或沙箱实例 ID。
+也可将 `BROWSER_TEMPLATE` 的值换成自己设置的[模板名称](https://help.aliyun.com/zh/agent-sandbox/template-name)，例如 `my-browser`。不要填写市场卡片标题、镜像地址或实例 ID。
 
 按[官方 Browser Use 示例](https://help.aliyun.com/zh/agent-sandbox/use-browser-use-sandbox)，browser 服务通常使用 3000 端口。请按所复制模板的实际端口和路径填写。
 
@@ -59,9 +58,9 @@ CDP_PORT=3000
 CDP_PATH=/
 ```
 
-### 路径 B · 复用已有的 Desktop 和 Chrome
+### 已有 Desktop 模板时的配置
 
-杭州实测使用二代 Desktop v0.1.5。模板需要包含 `google-chrome`、`curl` 和 `python3`。按上面的复制步骤选择 Desktop，等状态为 ready 后在本例 `.env` 填写以下字段。两种路径任选一种。
+若已经按上文配置了 browser，直接跳到第四步。只有在 Team 已有包含 `google-chrome`、`curl` 和 `python3` 的二代 Desktop 时，才可跳过上面的复制步骤，直接在本例 `.env` 设置以下字段。
 
 ```dotenv
 DESKTOP_CHROME=1

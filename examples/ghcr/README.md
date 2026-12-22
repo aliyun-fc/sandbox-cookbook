@@ -17,7 +17,7 @@ last_updated: 2026-12-22
 3. 在 GitHub 的 Packages 页面确认目标镜像、版本和访问权限。准备符合[镜像要求](https://help.aliyun.com/zh/agent-sandbox/build-a-template-using-a-custom-image)的 linux/amd64 Ubuntu 或 Debian 镜像，保留 systemd、openssh-server、sudo、chrony、fuse3、iptables、shell 和 uname。记录完整镜像路径和固定版本标签。
 4. 为目标包准备有读取权限的 GitHub 账号和仅授予 `read:packages` 的 [personal access token (classic)](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)。组织启用 SSO 时还需完成授权。代码仓库和包可以有不同的权限，单独检查包的可见性和读权限。
 
-每次实际运行会创建并保留一个新模板，模板就绪后启动一个超时为 900 秒的验证实例。构建、存储、预热及实例可能计费。
+无需在模板市场准备副本。每次执行 `python main.py --run` 都会通过阿里云 SDK 从指定的 GHCR 镜像创建并保留一个新模板，模板就绪后启动一个超时为 900 秒的验证实例。构建、存储、预热及实例可能计费。
 
 ## 第二步 · 安装本例依赖
 

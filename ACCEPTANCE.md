@@ -4,7 +4,7 @@ last_updated: 2026-12-22
 
 # 45 个示例的测试结果与验收清单
 
-记录截至 2026-12-22，沙箱使用杭州 Team，模型使用北京百炼业务空间。按[阿里云极速版实践教程](https://help.aliyun.com/zh/agent-sandbox/practical-tutorial/)的顺序标出官网案例，操作顺序见[逐篇对照](TUTORIALS.md)。大文件上传一篇包含两个独立工程。
+记录截至 2026-12-22，沙箱使用杭州 Team，模型使用北京百炼业务空间。按[阿里云极速版实践教程](https://help.aliyun.com/zh/agent-sandbox/practical-tutorial/)的顺序标出官网案例，操作顺序见[官方最佳实践索引](TUTORIALS.md)。大文件上传一篇包含两个独立工程。
 
 **官网 13 篇对应 14 个工程，其中 12 个主流程通过，2 个仅离线。** 按文章计，11 篇的指定主流程通过。可选操作的覆盖情况见各行最后一列。
 
@@ -94,17 +94,17 @@ last_updated: 2026-12-22
 
 ## 验收步骤
 
-- [ ] 将压缩包解压到新目录，执行 `python3 verify.py`，确认地图、验收表、README、源码和配置样例齐全。
-- [ ] 在独立环境安装 verify-requirements.txt，执行 `python verify.py --full`。检查接入点不匹配、凭证缺失、配置覆盖、异常清理、模板请求和模型返回解析。
+- [ ] 将压缩包解压到新目录，进入含 `verify.py` 的仓库根目录，执行 `python3 verify.py`，确认地图、验收表、README、源码和配置样例齐全。
+- [ ] 在独立环境执行 `python -m pip install -r verify-requirements.txt`，执行 `python verify.py --full`。检查接入点不匹配、凭证缺失、配置覆盖、异常清理、模板请求和模型返回解析。
 - [ ] 任取子目录单独复制，安装该目录 requirements.txt，执行 `python main.py`。不提供凭证也应看到 OFFLINE OK。
-- [ ] 在根 .env 设置地域与沙箱 API Key，再在 `examples/commands/.env` 覆盖 GREETING。执行该例 `python main.py --preflight` 后再执行 `python main.py --run`。
+- [ ] 在根 .env 设置地域与沙箱 API Key，按[命令示例](examples/commands/README.md)准备 Base Runtime，在 `examples/commands/.env` 填写 `BASE_TEMPLATE` 并覆盖 `GREETING`。执行该例 `python main.py --preflight` 后再执行 `python main.py --run`。
 - [ ] 按上表逐项确认案例的业务输出和产物。选择固定脚本的模型案例设置 REPLAY=1，正式验收模型协议时改回 0 并准备对应服务。SWE 的模型模式另设 USE_MODEL=1。
 - [ ] 核对 Released、PASS 及控制台实例状态。模板、GHCR 镜像、OSS 历史版本和本机 output 需按案例说明分别处理。
 - [ ] 若要把未实测项目升级为通过，请记录日期、地域、模板种类、失败步骤与清理结果。不要记录凭证或带签名链接。
 
 ## 本轮验证条件与清理
 
-- 百炼凭证由本机忽略的配置文件加载，未写入受版本控制的示例或交付压缩包。运行自己的副本时请先核对[服务依赖](SERVICES.md)。
+- 百炼凭证由本机忽略的配置文件加载，未写入受版本控制的示例或交付压缩包。运行自己的副本时请先核对[服务依赖](SERVICES.md)。原 Playground 入口见[迁移对照表](MIGRATION.md)。
 - SWE 使用原文上海镜像，在杭州构建并运行。直接改写镜像地域得到 MANIFEST_UNKNOWN。第一次限制为 28 步时未交卷，恢复教程的 250 步上限、设置 600 秒验证时限后通过。轨迹、补丁只在隔离测试目录核验，未收录到包中。
 - OpenClaw v0.1.5 已启动 Gateway 时，原文的本地模式发生冲突。改由 CLI 连接同一 Gateway，初始化、启动、重启和调用使用相同随机令牌。保留设备认证。
 - 当前杭州 Team 未查到绑定域名。Linux 桌面流与 OpenClaw 浏览器配对需先绑定自有域名。Windows 的 noVNC 和快照分支仍需单独验证。监控用的临时快照来自无凭证的 Linux 解释器实例。
@@ -113,7 +113,7 @@ last_updated: 2026-12-22
 
 ## 早期复验与清理记录
 
-- 早期补测沿用杭州 Team 中与[镜像速查表](README.md)一致的 ready 模板。5 个独立 build.py 的只读查询均命中。分页、同名保护、构建请求和等待就绪分支通过离线测试。未重新复制或创建持久模板。
+- 早期补测复用杭州 Team 中已就绪的 Claude Code、OpenClaw 和 Windows Base 模板。5 个独立 build.py 的只读查询均命中。分页、同名保护、构建请求和等待就绪分支通过离线测试。未重新复制或创建持久模板。
 - 补测共用 10 台短时实例，含连接失败后的复测。全部收到释放成功响应。4 批临时 Key 均已禁用、删除，清单与各批开始时一致。临时私有 OSS Bucket 已清空，删除后复查返回 NoSuchBucket。
 - 公开仓库首次克隆超时，复测成功。Claude Code 模板使用 Node 20，未预装文件系统 MCP。改为 npx 从国内镜像安装兼容的 1.0.0，实测 claude mcp list 显示 Connected。OpenClaw 改为核对现有认证设置，关闭安全校验时拒绝运行。
 

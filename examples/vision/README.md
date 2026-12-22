@@ -14,9 +14,9 @@ last_updated: 2026-12-22
 
 **先选择运行方式。** 初次体验建议在本例 .env 设置 `REPLAY=1`，只配置沙箱，不必申请模型密钥。此模式把本目录的 sample.py 发给真实解释器，验证计算结果和图片，不发送任何模型请求。以下模型配置和费用说明仅适用于 `REPLAY=0` 的完整流程。
 
-在阿里云控制台开通 Agent Sandbox 极速版，选择支持该能力的地域和 Team。在同一 Team 下准备有效的沙箱 API Key，确认你的身份有权使用目标模板。本例可用内置解释器，也可按第三步复制 Code Interpreter。模板要有 numpy、matplotlib 和 pandas。
+在阿里云控制台开通 Agent Sandbox 极速版，选择支持该能力的地域和 Team。在同一 Team 下准备有效的沙箱 API Key，确认你的身份有权使用目标模板。本例使用内置 Code Interpreter。模板要有 numpy、matplotlib 和 pandas。
 
-实际运行创建一个最长 180 秒的计费实例，关闭互联网出站，业务端口要求流量令牌。本机调用模型 2 次，会产生推理费用，向服务发送题目和生成的图片。模型生成的程序只在无外网、无业务凭证的空白沙箱内运行。请勿挂载私有卷。复跑前移走旧图片。
+实际运行创建一个最长 180 秒的计费实例，关闭互联网出站，业务端口要求流量令牌。完整模式下，本机调用模型 2 次，会产生推理费用，向服务发送题目和生成的图片。模型生成的程序只在无外网、无业务凭证的空白沙箱内运行。请勿挂载私有卷。复跑前移走旧图片。
 
 ## 第二步 · 安装本例依赖
 
@@ -38,20 +38,13 @@ Windows PowerShell 用 `.venv\Scripts\Activate.ps1` 激活。默认命令只检�
 
 填写 SANDBOX_REGION 和 E2B_API_KEY。以杭州为例，地域为 cn-hangzhou，自动绑定 E2B_API_URL 到 https://api.cn-hangzhou.sandbox.aliyuncs.com，E2B_DOMAIN 到 cn-hangzhou.sandbox.aliyuncs.com。若手工设置，两者须匹配同一地域。切换地域时一起更新或移除旧值。
 
-### 复制并使用 Code Interpreter 模板（可选）
+### 使用内置 Code Interpreter
 
-1. 在 Agent Sandbox 控制台选择与 `SANDBOX_REGION` 一致的地域，打开[模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)，找到 **Code Interpreter**。点「查看详情」确认环境符合本例要求。
-2. 点「使用此模板」，填写自己的模板名称，例如 `my-code`，选择与 `E2B_API_KEY` 对应的 Team，点「创建」。已有可用副本时跳过创建。
-3. 进入「极速版 → 沙箱模板」，选择同一 Team，按刚才的名称搜索。等状态变为 `ready`，从模板详情复制**模板 ID**，同时记下**模板名称**。
-4. 在本例 `.env` 中找到 `CODE_TEMPLATE`，推荐填入副本 ID。也可按[模板名称](https://help.aliyun.com/zh/agent-sandbox/template-name)引用。下方两种写法只保留一种，替换尖括号及其中的内容。
+本例直接使用[官方内置模板](https://help.aliyun.com/zh/agent-sandbox/using-the-cloud-sandbox-via-the-sdk) `code-interpreter-v1`，无需复制或构建。首次运行请留空 `CODE_TEMPLATE`，并检查进程环境和根目录配置中是否已有非空值。非空值会覆盖默认模板，指定的环境必须支持 `run_code`。
 
-```dotenv
-CODE_TEMPLATE=<复制后的模板 ID>
-# 按名称运行时，删除上一行并取消下一行的注释
-# CODE_TEMPLATE=my-code
-```
+### 选择绘图方式
 
-只填自己 Team 中的副本名称或 ID。不要填市场卡片标题、镜像地址或沙箱实例 ID。未指定时使用内置 `code-interpreter-v1`。
+只运行自带脚本时，在本例 `.env` 写入 `REPLAY=1`，然后直接进入第四步。要让模型生成代码，保留默认的 `REPLAY=0`，并按下文配置百炼。
 
 在[百炼控制台获取华北 2（北京）按量付费 API Key](https://help.aliyun.com/zh/model-studio/get-api-key)，填入 `DASHSCOPE_API_KEY`。推荐同时填写同一业务空间的 `BAILIAN_WORKSPACE_ID`，只填 ID。留空使用北京公共接入点，若当前账号或模型需要专属域名，请补填 ID。默认模型为 [qwen3.6-flash](https://help.aliyun.com/zh/model-studio/qwen3-6-flash)，可通过 BAILIAN_MODEL 切换同地域已授权的千问模型。沙箱与百炼密钥分别配置。 VISION 复核可单独指定 BAILIAN_VISION_MODEL，须支持图片输入。
 

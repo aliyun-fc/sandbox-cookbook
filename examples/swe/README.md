@@ -14,7 +14,7 @@ last_updated: 2026-12-22
 
 ## 第一步 · 准备运行环境
 
-本例已在杭州 Team 验证标准补丁判分，也保留原文上海地域的接入方式。准备 Git、Python 3.11 或 3.12、可访问 GitHub 的网络、目标镜像构建权限和 8192 MiB 内存配额。安装指定的 [mini-SWE-agent v2.4.6-fc.1](https://github.com/aliyun-fc/mini-swe-agent/tree/v2.4.6-fc.1)。首次会构建持久模板，后续按镜像和规格复用。
+本例已在杭州 Team 验证标准补丁判分，也保留原文上海地域的接入方式。准备 Git、Python 3.11 或 3.12、可访问 GitHub 的网络、目标镜像构建权限和 8192 MiB 内存配额。安装指定的 [mini-SWE-agent v2.4.6-fc.1](https://github.com/aliyun-fc/mini-swe-agent/tree/v2.4.6-fc.1)。启动评测时由 mini-SWE-agent 按题目镜像和规格查找模板，找不到时才构建并保留。无需预先在模板市场复制模板或配置模板 ID。
 
 ## 第二步 · 安装本例依赖
 

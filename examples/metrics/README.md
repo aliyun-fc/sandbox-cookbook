@@ -34,9 +34,9 @@ Windows PowerShell 可用 `.venv\Scripts\Activate.ps1` 激活。默认命令只�
 
 复制 `.env.example` 为同目录 `.env`。按进程环境、本例 .env、Cookbook 根 .env、默认值的顺序读取，空值跳过。不要提交凭证或将凭证放进截图。
 
-查询已有模板时，在 Agent Sandbox 控制台选择对应地域，进入「极速版 → 沙箱模板」，选中目标 Team，搜索复制时填写的模板名称。打开详情，将模板 ID 填入 `TEMPLATE_ID`。这里按 ID 查询，模板名称仅用于搜索。`SANDBOX_TEAM_ID` 填所属 Team 的 ID，`SANDBOX_ID` 填基于此模板启动的实例 ID。无需为查询重新复制模板。
-
-填写 SANDBOX_REGION、ALIBABA_CLOUD_ACCESS_KEY_ID 和 ALIBABA_CLOUD_ACCESS_KEY_SECRET，临时身份补 ALIBABA_CLOUD_SECURITY_TOKEN。QUERY=all 时另填 SANDBOX_TEAM_ID、TEMPLATE_ID、SANDBOX_ID 和 SNAPSHOT_ID，均用已有资源。也可将 QUERY 设为下列任意一个名称，单独复现对应参数。
+1. 在本例 `.env` 填写 `SANDBOX_REGION`、`ALIBABA_CLOUD_ACCESS_KEY_ID` 和 `ALIBABA_CLOUD_ACCESS_KEY_SECRET`。使用临时身份时补充 `ALIBABA_CLOUD_SECURITY_TOKEN`。
+2. 初次查询可将默认的 `QUERY=all` 改为 `QUERY=account`，按第四步查看账号当前用量。这一步无需沙箱 API Key、模板或实例。
+3. 如需完整查询，将 `QUERY` 改回 `all`。在目标地域的「极速版 → 沙箱模板」中选择 Team，分别填写 `SANDBOX_TEAM_ID` 和详情中的 `TEMPLATE_ID`。再用已有的实例和快照 ID 填写 `SANDBOX_ID` 和 `SNAPSHOT_ID`。没有相应资源时，只选第四步中具备条件的查询项。
 
 ## 第四步 · 执行和核对
 
@@ -47,7 +47,7 @@ python main.py --preflight
 python main.py --run
 ```
 
-1. 在 OpenAPI 调试页选择地域和接口。每次清空前一组参数，按 main.py 的 queries 函数对照请求，数组和大小写须一致。
+1. 程序会自动请求所选接口。若需手工比对，可在 OpenAPI 调试页选择地域和接口。每次清空前一组参数，按 main.py 的 queries 函数对照请求，数组和大小写须一致。
 2. account 查询账号当前 CPU 和内存，count 对 Team 按模板和状态分组。当前值不传时间范围。
 3. trend、creation、instance、account-quota、team-quota 分别看 Team 资源、按模板创建情况、单实例利用率和两种配额。取最近完整半小时，周期 300 秒。
 4. day 统计 Team 的上一北京时间自然日，hour 查模板最近两个完整小时的 vCPU，qos 对比两天不同档位内存。disk 看总磁盘和深休眠，cache 展开模板缓存和快照，snapshot 按单个快照查询。

@@ -4,217 +4,154 @@ last_updated: 2026-12-22
 
 # 阿里云 Agent Sandbox Cookbook
 
-[官网教程逐篇对照](TUTORIALS.md) · [45 个示例的测试结果与验收清单](ACCEPTANCE.md)
+这里收录了 45 个独立的 Python 示例，帮助你用阿里云智能体沙箱极速版运行代码、处理文件、操作浏览器和桌面，或为 Agent 提供隔离的执行环境。
 
-45 个可单独带走的 Python 工程，面向阿里云智能体沙箱极速版。每个目录含运行入口、接入代码、依赖、本地配置样例和完整操作说明。复制单个目录即可使用，不依赖父工程的包或脚本。
+从下方的案例地图选择一项任务，点击任务名即可查看完整步骤。每个示例目录都包含运行入口、依赖和配置样例，可以单独下载使用。按官方教程查找示例，请看[官方最佳实践索引](TUTORIALS.md)。
 
-如果要使用模板市场中的环境，先看下方「从模板市场复制模板并配置 Demo」。第一次用沙箱，先跑[从 E2B 迁移并重连实例](examples/lifecycle/README.md)。要让模型分析数据，可以从[上传 CSV 再绘图](examples/dataset/README.md)开始，设 `REPLAY=1` 即可先用固定脚本运行。查找官方教程对应工程见下方索引。逐项验证结果见[验收清单](ACCEPTANCE.md)，旧项目的取舍见[迁移对照](MIGRATION.md)。
+## 快速体验
 
-## 五分钟跑通第一个实例
+先用内置的 Code Interpreter 启动一个沙箱，重新连接后写入文件，再从原连接读回。这个示例只需要沙箱 API Key，无需构建模板或调用模型。
 
-1. 在阿里云控制台[创建 Team](https://help.aliyun.com/zh/agent-sandbox/create-team)，选择已开通极速版的地域，准备同一 Team 的[沙箱 API Key](https://help.aliyun.com/zh/agent-sandbox/create-api-key-1)。只做离线检查可以跳过此步。
-2. 在仓库根目录执行 `cp .env.example .env`（仅首次）。在本机 .env 填写 SANDBOX_REGION 和 E2B_API_KEY。已有同名环境变量时可以跳过复制。不要把阿里云 AccessKey 填入沙箱 API Key 字段。
-3. 使用 Python 3.11 或 3.12 创建独立环境并执行检查。
+1. **准备沙箱 API Key。** 在 Agent Sandbox 控制台选择地域，选择或[创建 Team](https://help.aliyun.com/zh/agent-sandbox/create-team)，为该 Team [创建 API Key](https://help.aliyun.com/zh/agent-sandbox/create-api-key-1)。
+2. **填写公共配置。** 首次使用时，将仓库根目录的 `.env.example` 复制为 `.env`。已有该文件时直接编辑。下面以杭州为例，请换成自己的地域和密钥。首次体验请留空 `CODE_TEMPLATE`，以免额外创建第二个实例。
 
-```bash
-cd examples/lifecycle
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python main.py
-python main.py --preflight
-```
+   ```dotenv
+   SANDBOX_REGION=cn-hangzhou
+   E2B_API_KEY=<该 Team 的沙箱 API Key>
+   ```
 
-4. 看到 OFFLINE OK 和 CONFIG OK 后执行 `python main.py --run`。这一步会创建计费实例。预期依次看到 Created、session-ok、Releasing、Released、PASS。若中断，请在控制台按本次 ID 确认实例已终止。
-5. 切换案例前执行 `deactivate`。进入目标目录，按其 README 安装依赖。每个案例独立固定版本，不需要一次安装全部依赖。
+3. **安装依赖。** 使用 Python 3.11 或 3.12，在仓库根目录执行以下命令。Windows PowerShell 下用 `.venv\Scripts\Activate.ps1` 激活虚拟环境。
 
-## 从模板市场复制模板并配置 Demo
+   ```bash
+   cd examples/lifecycle
+   python3 -m venv .venv
+   source .venv/bin/activate
+   python -m pip install -r requirements.txt
+   ```
 
-**先把模板复制到自己的 Team，再用副本的名称或 ID 配置示例。** 同一地域和 Team 下，多个工程可以共用一份满足要求的模板。例如，Claude Code 和 Skill 可以共用一份 Claude Code 模板。
+4. **运行示例。** 先执行第一条命令检查本地配置，看到 `CONFIG OK` 后再执行第二条。第二条会创建计费实例，完成后自动释放。
 
-### 1. 复制到目标 Team
+   ```bash
+   python main.py --preflight
+   python main.py --run
+   ```
 
-1. 登录 Agent Sandbox 控制台，选择要运行示例的地域，例如华东 1（杭州）。打开左侧的[模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)。
-2. 按下表找到模板，点「查看详情」核对运行环境，再点「使用此模板」。以 Claude Code 为例，模板名称填 `my-claude`，选择自己的 Team，点「创建」。
-3. 进入「极速版 → 沙箱模板」，选择刚才的 Team，按 `my-claude` 搜索。打开[模板详情](https://help.aliyun.com/zh/agent-sandbox/console-management-custom-templates)，等状态变为 `ready`。记下**地域、Team、模板名称和模板 ID**。已有符合要求的副本时直接从这一步开始。
-4. 准备该地域和 Team 的[沙箱 API Key](https://help.aliyun.com/zh/agent-sandbox/create-api-key-1)。复制只创建模板，执行 `python main.py --run` 时示例才会创建沙箱实例。
-
-### 2. 找到本例的配置项
-
-| 要用的环境 | 副本名称示例 | 写入 .env 的字段 | 适用示例 |
-|---|---|---|---|
-| Base Runtime | `my-base` | `BASE_TEMPLATE` | [命令](examples/commands/README.md)、[文件](examples/files/README.md)、[OSS](examples/oss/README.md) |
-| Code Interpreter | `my-code` | `CODE_TEMPLATE` | [解释器](examples/hello/README.md)、[分析绘图](examples/dataset/README.md) |
-| browser | `my-browser` | `BROWSER_TEMPLATE` | [Playwright](examples/browser/README.md)，另核对 CDP 端口与路径。复用 Desktop 时按手册设置 `DESKTOP_CHROME=1` |
-| Desktop | `my-desktop` | `LINUX_TEMPLATE` | [Linux 桌面](examples/linux-desktop/README.md)，复用时保持 `BUILD_DESKTOP=0` |
-| Windows Base | `my-windows` | `WINDOWS_TEMPLATE` | [Windows 桌面](examples/windows-screen/README.md)、[模板启动](examples/windows-notepad/README.md) |
-| Claude Code | `my-claude` | `CLAUDE_TEMPLATE` | [Claude Code](examples/claude/README.md)、[Skill](examples/skill/README.md) |
-| OpenClaw | `my-openclaw` | `OPENCLAW_TEMPLATE` | [OpenClaw](examples/openclaw/README.md) |
-| 预装 Codex CLI 的可信模板 | `my-codex` | `CODEX_TEMPLATE` | [Codex](examples/codex/README.md)，没有符合要求的市场模板时按该例准备 |
-
-### 3. 用副本的名称或 ID 填写 .env
-
-以 Claude Code 为例。首次使用时复制根目录的 `.env.example` 为 `.env`，填入公共配置。单独下载一个示例时，把公共配置也写入该示例的 `.env`。请替换尖括号及其中的内容。
-
-```dotenv
-SANDBOX_REGION=cn-hangzhou
-E2B_API_KEY=<目标 Team 的沙箱 API Key>
-```
-
-首次进入 `examples/claude` 时，将本例的 `.env.example` 复制为 `.env`，已配置过则直接编辑。下面两种方式任选一种。推荐粘贴副本的[模板 ID](https://help.aliyun.com/zh/agent-sandbox/using-the-cloud-sandbox-via-the-sdk)。用[模板名称](https://help.aliyun.com/zh/agent-sandbox/template-name)时，请填写创建副本时自己设置的名称。
-
-```dotenv
-CLAUDE_TEMPLATE=<从沙箱模板详情复制的模板 ID>
-# 按名称运行时，删除上一行并取消下一行的注释
-# CLAUDE_TEMPLATE=my-claude
-```
-
-同一个字段只保留一个有效值。市场卡片标题、镜像地址、构建 ID 和运行后打印的沙箱实例 ID 都不能代替这个值。仅运行副本时，跳过 `build.py`，留空 `SANDBOX_CLAUDE_TEMPLATE` 和 `SANDBOX_CLAUDE_IMAGE`。它们仅供可选的模板管理脚本使用。
-
-### 4. 验证配置
-
-按[本例手册](examples/claude/README.md)安装依赖，补齐百炼密钥和 GitHub 仓库等业务参数。在示例目录执行 `python main.py --preflight`。看到 `CONFIG OK` 后再执行 `python main.py --run`。预检只检查本地配置，实际创建实例时才验证模板和权限。若提示找不到模板，先确认地域、Team、API Key 和模板状态，再检查进程环境变量是否覆盖了 `.env`。
-
-**哪些工程可以跳过复制？** 使用内置 `code-interpreter-v1` 的示例可以先按默认值运行。[监控查询](examples/metrics/README.md)按需填写已有资源的 `TEMPLATE_ID`，该字段只填 ID。[SDK 构建](examples/build/README.md)、[GHCR](examples/ghcr/README.md)、[Actions](examples/actions/README.md) 和 [SWE](examples/swe/README.md) 有各自的模板构建流程，按对应手册操作。
-
-## 国内服务配置
-
-43 个案例面向中国内地地域。[从 GHCR 私有镜像构建 Sandbox 模板](examples/ghcr/README.md)和 [用 GitHub Actions 发布 Sandbox 模板](examples/actions/README.md)沿用 GitHub，可使用中国香港地域。沙箱域名按 SANDBOX_REGION 生成，百炼独立使用华北 2（北京）。依赖文件指定阿里云 PyPI 镜像。详情见[45 个案例的服务依赖清单](SERVICES.md)。
-
-模型示例统一读取根目录或本例 .env 中的 `DASHSCOPE_API_KEY`。在本机填好密钥后保存即可，无需写入代码或发送给他人。请使用[北京地域按量付费凭证](https://help.aliyun.com/zh/model-studio/get-api-key)，可选填 `BAILIAN_WORKSPACE_ID` 使用[业务空间专属域名](https://help.aliyun.com/zh/model-studio/regions)。该字段只填 ID。未填时使用北京公共接入点，存量域名可能不支持新特性。OpenClaw 和 Skill 默认沿用教程中的 qwen3.8-max，其余模型工程默认选用 [qwen3.6-flash](https://help.aliyun.com/zh/model-studio/qwen3-6-flash)。原来的通用模型地址和第三方密钥变量不再读取。
-
-| 场景 | 怎么启用 | 实际调用 |
-|---|---|---|
-| 11 个分析绘图工程 | REPLAY=0，首次可先用 REPLAY=1 | 百炼 Chat Completions，视觉和规划模型可单独设置 |
-| SWE 修复 | USE_MODEL=1，默认 0 | 百炼驱动 mini-SWE-agent，独立沙箱判分 |
-| Claude Code、Skill、OpenClaw、Codex | 准备对应的 CLI 模板与百炼密钥 | 前三者使用百炼 Messages，Codex 使用 Responses |
-| 其余 29 个工程 | 按各自说明准备资源 | 不读取模型密钥发起推理 |
-
-模型请求可能计费。先运行 `python main.py --preflight`，再运行 `python main.py --run`。固定脚本与 SWE 标准补丁自检仍会使用计费沙箱。
-
-## 配置和模板选用
-
-- 进程变量优先于案例 .env，其次为仓库根 .env，最后使用代码默认值。只读取非空项。根目录由 `.cookbook` 标识，复制单个工程后不会沿目录向上寻找其他应用的凭证。只在可信工作目录运行并将 .env 权限限制为当前用户。
-- [官方 SDK 快速开始](https://help.aliyun.com/zh/agent-sandbox/using-the-cloud-sandbox-via-the-sdk)推荐的执行 SDK 为 `e2b==2.51.0`，解释器为 `e2b-code-interpreter==2.10.0`。按[接入参数](https://help.aliyun.com/zh/agent-sandbox/e2b-sdk-integration-parameter-description)绑定 `https://api.<region>.sandbox.aliyuncs.com` 与 `<region>.sandbox.aliyuncs.com`。可从地域自动计算，手工覆盖必须成对匹配。默认使用标准公网接入点。OpenClaw 和 Linux 桌面浏览器场景按原文另配绑定域名，Actions 采用官方仓库的地区表。
-- 独立 Base、Windows、Claude Code、OpenClaw 和 GHCR 模板创建走[阿里云原生 SDK](https://help.aliyun.com/zh/agent-sandbox/build-and-manage-custom-templates-with-code) 1.2.3，监控示例用包含两种查询方法的 1.6.0。管理接入点为 `sandbox.<region>.aliyuncs.com`。SWE、Linux Desktop 和 GitHub Actions 遵循各自教程的模板构建方式。仅在相应案例配置 RAM 凭证与 Team ID。使用 STS 时三项应成套更新。
-- 示例默认不执行云操作。请先读目标案例的费用、网络与清理说明。沙箱访问令牌不会发给模型。模型任务请用无私有挂载的空白模板。不要用批量重试处理创建超时，先查实例列表，防止重复计费。
-
-### 杭州模板速查
-
-已复制的模板按上文填写名称或 ID 即可。下表仅供核对杭州镜像版本或自建模板时参考。Claude Code、Skill、OpenClaw 和两个 Windows 工程均附独立的 `build.py`。配置管理凭证和 Team ID 后，留空对应的 `SANDBOX_*_TEMPLATE` 名称，运行 `python build.py --run` 只查询匹配的模板。指定新名称会创建持久模板，详见各自手册。镜像前缀为 `fc-e2b-registry.cn-hangzhou.cr.aliyuncs.com/runtime-v2/`。
-
-| 市场模板 | 路径和版本 | 运行时配置 | 适用工程 |
-| --- | --- | --- | --- |
-| Claude Code | `claude-code:v0.1.6` | CLAUDE_TEMPLATE | [Claude Code](examples/claude/README.md)、[Skill](examples/skill/README.md) |
-| OpenClaw | `openclaw:v0.1.5` | OPENCLAW_TEMPLATE | [OpenClaw](examples/openclaw/README.md) |
-| Windows Base | `fc-e2b-windows:winserver2025-spike-master-alignment-20260923-f87c466957e4d6c12688a29d` | WINDOWS_TEMPLATE | [桌面输入](examples/windows-screen/README.md)、[模板启动](examples/windows-notepad/README.md) |
-
-杭州另实测了 Codex（`runtime-v2/codex:v0.1.5`）和 Playwright 的 Desktop 分支（`runtime-v2/desktop:v0.1.5`）。SWE 继续使用教程的上海镜像地址，设置 `SANDBOX_REGION=cn-hangzhou` 即可用杭州 Team 运行单题。
+   看到 `session-ok` 表示两次连接读到了同一份文件。最后确认终端显示 `Released` 和 `PASS`。如果运行中断，请在控制台按实例 ID 确认释放状态。
 
 ## 案例地图
 
-「官网」编号对应下方实践教程目录。45 个工程均通过离线检查，43 个已通过指定的云上主流程或业务检查，含 15 个早期共享实例测试。16 个模型工程已用北京百炼实测。GHCR 和 GitHub Actions 仅完成本地验证。查看[每项实测范围和补测条件](ACCEPTANCE.md)。
+首选环境列给出与任务匹配的官方模板名称。需要专用镜像、自定义镜像或只读查询的任务单独标明。
 
 ### 首次接入与模板选择
 
-| 想完成的任务 | 首选环境 | 模板配置项或获取方式 | 工程名 | 测试结果 |
-|---|---|---|---|---|
-| [从 E2B 迁移并重连实例](examples/lifecycle/README.md) | Code Interpreter | `CODE_TEMPLATE` | `lifecycle` | **官网 1** · 主流程通过 |
-| [执行命令并检查标准输出](examples/commands/README.md) | Base Runtime | `BASE_TEMPLATE` | `commands` | 共享实例通过 |
-| [让文件工具读回多行输入](examples/files/README.md) | Base Runtime | `BASE_TEMPLATE` | `files` | 共享实例通过 |
-| [核验模板内的执行工具](examples/baseline/README.md) | Base Runtime | `BASE_TEMPLATE` | `baseline` | 共享实例通过 |
-| [运行 Python 并列出临时目录](examples/hello/README.md) | Code Interpreter | `CODE_TEMPLATE` | `hello` | 共享实例通过 |
-| [在同一个内核中分步分析](examples/session/README.md) | Code Interpreter | `CODE_TEMPLATE` | `session` | 共享实例通过 |
+| 任务 | 首选环境 | 能做什么 |
+|---|---|---|
+| [重连已有沙箱](examples/lifecycle/README.md) | Code Interpreter | 按实例 ID 重新连接，在新连接中写入文件，再从原连接读回内容，检查会话是否连续。 |
+| [执行 Shell 命令](examples/commands/README.md) | Base Runtime | 通过环境变量传入含空格的文本，读取标准输出和退出码，并为命令设置超时。 |
+| [读写多行中文文本](examples/files/README.md) | Base Runtime | 把中文和换行符写入远程文件，读回原文并核对 UTF-8 字节数。 |
+| [检查模板内的工具](examples/baseline/README.md) | Base Runtime | 检查 Bash、Python 和 Git 的安装路径，再运行一条 Python 表达式，提前发现环境中缺少的工具。 |
+| [运行第一段 Python 代码](examples/hello/README.md) | Code Interpreter | 在沙箱的 Python 内核中创建临时文件，再用 pathlib 查找文件并返回文件名。 |
+| [跨多次调用复用变量](examples/session/README.md) | Code Interpreter | 先在内核中保存销量数组，再发起第二次调用计算总量和均值，无需重复传入数据。 |
 
 ### 文件和数据处理
 
-| 想完成的任务 | 首选环境 | 模板配置项或获取方式 | 工程名 | 测试结果 |
-|---|---|---|---|---|
-| [按 25 MiB 分块直传并校验文件](examples/chunks/README.md) | Base Runtime | `BASE_TEMPLATE` | `chunks` | **官网 13** · 主流程通过 |
-| [通过 OSS 中转并回传校验结果](examples/oss/README.md) | Base Runtime | `BASE_TEMPLATE` | `oss` | **官网 13** · 主流程通过 |
-| [按标签汇总反馈文件](examples/feedback/README.md) | Base Runtime | `BASE_TEMPLATE` | `feedback` | 共享实例通过 |
-| [分段读取文本并合并统计](examples/batch/README.md) | Code Interpreter | `CODE_TEMPLATE` | `batch` | 共享实例通过 |
-| [将描述统计封装成工具](examples/statistics/README.md) | Code Interpreter | `CODE_TEMPLATE` | `statistics` | 共享实例通过 |
-| [在沙箱内验证递推算法](examples/fibonacci/README.md) | Code Interpreter | `CODE_TEMPLATE` | `fibonacci` | 共享实例通过 |
-| [回放合成订单状态变更](examples/ledger/README.md) | Code Interpreter | `CODE_TEMPLATE` | `ledger` | 共享实例通过 |
+| 任务 | 首选环境 | 能做什么 |
+|---|---|---|
+| [分块直传大文件](examples/chunks/README.md) | Base Runtime | 将本地文件按 25 MiB 切分并依次上传，在沙箱内合并，用 SHA-256 检查文件是否完整。 |
+| [通过 OSS 中转大文件](examples/oss/README.md) | Base Runtime | 将文件分片上传至私有桶，让沙箱通过内网下载并回传校验结果。签名链接由本机生成。 |
+| [统计反馈标签](examples/feedback/README.md) | Base Runtime | 用 Shell 命令统计反馈文件中的标签频次，把结果解析成 Python 字典。 |
+| [分段统计长文本](examples/batch/README.md) | Code Interpreter | 每次读取 100 行并统计关键词，最后合并各段计数，避免一次加载全文。 |
+| [比较均值与中位数](examples/statistics/README.md) | Code Interpreter | 将一组包含异常值的样本交给 Python 计算，观察两种统计量对极端值的不同反应。 |
+| [计算斐波那契数列](examples/fibonacci/README.md) | Code Interpreter | 用迭代算法计算指定项，在本机核对返回的整数，演示如何验证计算工具的输出。 |
+| [回放订单和退款事件](examples/ledger/README.md) | Code Interpreter | 在合成账本中按事件编号去重，检查重复退款是否会多扣一次余额。 |
 
 ### 模型生成代码与图表
 
-| 想完成的任务 | 首选环境 | 模板配置项或获取方式 | 工程名 | 测试结果 |
-|---|---|---|---|---|
-| [用工具调用分析气温](examples/temperature/README.md) | Code Interpreter | `CODE_TEMPLATE` | `temperature` | 百炼实测通过 |
-| [解析模型代码块并计算均温](examples/temperature-code/README.md) | Code Interpreter | `CODE_TEMPLATE` | `temperature-code` | 百炼实测通过 |
-| [用蒙特卡洛法估计圆周率](examples/monte-carlo/README.md) | Code Interpreter | `CODE_TEMPLATE` | `monte-carlo` | 百炼实测通过 |
-| [生成频次分布直方图](examples/distribution/README.md) | Code Interpreter | `CODE_TEMPLATE` | `distribution` | 百炼实测通过 |
-| [绘制三维曲面](examples/surface/README.md) | Code Interpreter | `CODE_TEMPLATE` | `surface` | 百炼实测通过 |
-| [从样本拟合直线](examples/regression/README.md) | Code Interpreter | `CODE_TEMPLATE` | `regression` | 百炼实测通过 |
-| [上传销售数据再调用分析工具](examples/dataset/README.md) | Code Interpreter | `CODE_TEMPLATE` | `dataset` | 百炼实测通过 |
-| [把沙箱图表交给视觉模型复核](examples/vision/README.md) | Code Interpreter | `CODE_TEMPLATE` | `vision` | 百炼实测通过 |
-| [分开规划和执行一次预测](examples/ml-plan/README.md) | Code Interpreter | `CODE_TEMPLATE` | `ml-plan` | 百炼实测通过 |
-| [从离线房源样本计算分区价格](examples/listings/README.md) | Code Interpreter | `CODE_TEMPLATE` | `listings` | 百炼实测通过 |
-| [从已保存的页面标签绘图](examples/topics/README.md) | Code Interpreter | `CODE_TEMPLATE` | `topics` | 百炼实测通过 |
+| 任务 | 首选环境 | 能做什么 |
+|---|---|---|
+| [通过工具调用计算日温差](examples/temperature/README.md) | Code Interpreter | 让百炼调用绘图工具，提取模型传入的 Python 代码，在沙箱中绘制温度曲线并计算温差。 |
+| [从模型回复提取代码计算均温](examples/temperature-code/README.md) | Code Interpreter | 从模型返回的 Markdown 代码块中取出 Python，在沙箱中计算平均气温并下载图表。 |
+| [用蒙特卡洛法估算圆周率](examples/monte-carlo/README.md) | Code Interpreter | 固定随机种子采样十万个点，用散点图显示圆内外分布，核对圆周率估计值。 |
+| [绘制频次直方图](examples/distribution/README.md) | Code Interpreter | 让模型生成直方图代码，计算样本众数并将图片保存到本机。 |
+| [绘制三维曲面](examples/surface/README.md) | Code Interpreter | 计算平面网格上各点的抛物面高度，渲染三维曲面并返回最大高度。 |
+| [拟合线性关系](examples/regression/README.md) | Code Interpreter | 根据四组样本拟合直线，绘制数据点和拟合线，再核对斜率。 |
+| [分析销售 CSV](examples/dataset/README.md) | Code Interpreter | 把每日销量上传到沙箱，让模型生成读取 CSV 的代码，按日绘图并计算总销量。 |
+| [用视觉模型复核图表](examples/vision/README.md) | Code Interpreter | 将沙箱生成的柱状图发给视觉模型，把它识别出的最高柱标签与程序计算结果比较。 |
+| [分步规划和预测租金](examples/ml-plan/README.md) | Code Interpreter | 先让模型规划分析步骤，再生成回归代码，根据房间数预测租金并绘图。 |
+| [比较分区房价](examples/listings/README.md) | Code Interpreter | 从离线房源样本按区域计算均价，生成对比图并返回指定区域的结果。 |
+| [分析页面主题分布](examples/topics/README.md) | Code Interpreter | 读取已保存的页面标签，绘制主题频次图，找出最常见的主题。 |
 
 ### Agent 工具与工作流
 
-| 想完成的任务 | 首选环境 | 模板配置项或获取方式 | 工程名 | 测试结果 |
-|---|---|---|---|---|
-| [向 Claude Code 和 OpenClaw 挂载 Skill](examples/skill/README.md) | Claude Code | `CLAUDE_TEMPLATE` | `skill` | **官网 6** · 主流程通过 |
-| [把项目同步到临时工作区并执行测试](examples/workspace/README.md) | Base Runtime | `BASE_TEMPLATE` | `workspace` | 共享实例通过 |
-| [在隔离目录处理任务并防止重复消费](examples/worker/README.md) | Base Runtime | `BASE_TEMPLATE` | `worker` | 共享实例通过 |
-| [连接后从检查点继续执行](examples/checkpoint/README.md) | Base Runtime | `BASE_TEMPLATE` | `checkpoint` | 共享实例通过 |
-| [对比两种解法的正确性](examples/compare/README.md) | Base Runtime | `BASE_TEMPLATE` | `compare` | 共享实例通过 |
-| [为候选答案计算奖励](examples/reward/README.md) | Code Interpreter | `CODE_TEMPLATE` | `reward` | 共享实例通过 |
-| [用 mini-SWE-agent 修复并判分 moto 7365](examples/swe/README.md) | 杭州 Team，上海 SWE-Gym 镜像 | 按评测镜像构建或复用 | `swe` | **官网 4** · 主流程通过 |
-| [用本地 MCP 服务连接沙箱文件工具](examples/mcp/README.md) | Base Runtime | `BASE_TEMPLATE` | `mcp` | 独立实例通过 |
-| [用 Claude Code 修改 GitHub 仓库并验证 MCP 与 Skill](examples/claude/README.md) | Claude Code | `CLAUDE_TEMPLATE` | `claude` | **官网 11** · 主流程通过 |
-| [用 Codex CLI 执行一次任务](examples/codex/README.md) | 预装 Codex CLI 的 Base Runtime | `CODEX_TEMPLATE` | `codex` | 独立实例通过 |
-| [部署 OpenClaw Gateway 并验证 CLI 与 Skill](examples/openclaw/README.md) | OpenClaw | `OPENCLAW_TEMPLATE` | `openclaw` | **官网 10** · 主流程通过 |
+| 任务 | 首选环境 | 能做什么 |
+|---|---|---|
+| [挂载并更新 Agent Skill](examples/skill/README.md) | Claude Code | 把同一个 Skill 写入 Claude Code 和 OpenClaw 的目录，再让 Claude Code 分两次会话读取更新前后的规则。 |
+| [同步项目并执行测试](examples/workspace/README.md) | Base Runtime | 将 Python 模块和测试脚本一起写入独立工作目录，在该目录运行测试并读回输出。 |
+| [避免重复处理事件](examples/worker/README.md) | Base Runtime | 向同一实例投递两次相同事件，利用目录创建的排他性让任务只执行一次。 |
+| [从检查点恢复任务](examples/checkpoint/README.md) | Base Runtime | 将进度和小计写入 JSON，重新连接仍在运行的实例后从下一批继续计算。 |
+| [比较两种算法的输出](examples/compare/README.md) | Base Runtime | 分别对列表和生成器求和，用空列表、含负数的列表和正整数列表检查两种写法的结果。 |
+| [给候选函数打分](examples/reward/README.md) | Code Interpreter | 对两个候选函数运行同一组用例，以通过数量作为奖励分数。 |
+| [用 SWE Agent 修复代码并判分](examples/swe/README.md) | SWE-Gym（moto 7365） | 在 moto 7365 的仓库现场验证标准补丁，让 Agent 修复缺陷，再用新实例独立运行回归测试。 |
+| [把沙箱文件封装为 MCP 工具](examples/mcp/README.md) | Base Runtime | 在本机启动标准输入输出 MCP 服务，让客户端发现并调用固定路径的文件工具，读取工具刚写入的示例文件。 |
+| [用 Claude Code 修改代码](examples/claude/README.md) | Claude Code | 浅克隆测试仓库，让百炼驱动 Claude Code 修改接口并导出补丁，继续试用会话恢复、MCP 和 Skill。 |
+| [用 Codex CLI 执行只读任务](examples/codex/README.md) | Codex | 为 CLI 配置百炼 Responses 接口，非交互运行任务并从结果文件核对指定文本。 |
+| [运行 OpenClaw Gateway](examples/openclaw/README.md) | OpenClaw | 配置百炼模型，启动并重启 Gateway，通过 CLI 调用多种 Skill，也可在浏览器中配对设备。 |
 
 ### 浏览器和桌面
 
-| 想完成的任务 | 首选环境 | 模板配置项或获取方式 | 工程名 | 测试结果 |
-|---|---|---|---|---|
-| [用 Playwright 检查远程浏览器](examples/browser/README.md) | browser 或 Desktop | `BROWSER_TEMPLATE` | `browser` | 独立实例通过 |
-| [迁移 Linux 桌面操作](examples/linux-desktop/README.md) | Desktop（Linux） | `LINUX_TEMPLATE` | `linux-desktop` | **官网 2** · 主流程通过 |
-| [迁移 Windows 桌面并验证真实输入](examples/windows-screen/README.md) | Windows Base | `WINDOWS_TEMPLATE` | `windows-screen` | **官网 3** · 主流程通过 |
-| [从模板市场启动 Windows Computer Use](examples/windows-notepad/README.md) | Windows Base | `WINDOWS_TEMPLATE` | `windows-notepad` | **官网 12** · 主流程通过 |
+| 任务 | 首选环境 | 能做什么 |
+|---|---|---|
+| [用 Playwright 操作远程浏览器](examples/browser/README.md) | browser | 通过 CDP 连接沙箱中的浏览器，点击内嵌页面按钮，检查文字变化并保存截图。 |
+| [自动化操作 Linux 桌面](examples/linux-desktop/README.md) | Desktop | 用鼠标和键盘操作 Chrome，检查窗口标题和尺寸，保存屏幕截图。可进一步体验人工接管。 |
+| [在 Windows 记事本输入中文](examples/windows-screen/README.md) | Windows Base | 定位记事本窗口，通过剪贴板输入中文和特殊字符，保存文件后逐字比对并截图。 |
+| [从模板市场启动 Windows 桌面](examples/windows-notepad/README.md) | Windows Base | 读取当前用户、交互会话和屏幕尺寸，确认桌面可用，并可暂停脚本供人工操作。 |
 
 ### 网络与服务
 
-| 想完成的任务 | 首选环境 | 模板配置项或获取方式 | 工程名 | 测试结果 |
-|---|---|---|---|---|
-| [让本地测试域名访问沙箱 HTTP 页面](examples/proxy/README.md) | Base Runtime | `BASE_TEMPLATE` | `proxy` | 独立实例通过 |
-| [用 Traefik 做定向与加权灰度](examples/traffic/README.md) | Base Runtime | `BASE_TEMPLATE` | `traffic` | **官网 8** · 主流程通过 |
+| 任务 | 首选环境 | 能做什么 |
+|---|---|---|
+| [用本地域名预览沙箱页面](examples/proxy/README.md) | Base Runtime | 在本机启动仅接受指定 Host 的代理，由代理携带流量令牌访问沙箱中的 HTTP 服务。 |
+| [用 Traefik 做灰度转发](examples/traffic/README.md) | Base Runtime | 在同一实例运行两个服务版本，动态调整流量权重，并用请求头将指定请求送往目标版本。 |
 
 ### 模板交付与可观测性
 
-| 想完成的任务 | 首选环境 | 模板配置项或获取方式 | 工程名 | 测试结果 |
-|---|---|---|---|---|
-| [用阿里云 SDK 构建 Base 模板](examples/build/README.md) | 新建模板 | 由 SDK 创建 | `build` | 独立实例通过 |
-| [从 GHCR 私有镜像构建 Sandbox 模板](examples/ghcr/README.md) | 新建模板 | 按私有镜像构建 | `ghcr` | **官网 9** · 仅离线 |
-| [用 GitHub Actions 发布 Sandbox 模板](examples/actions/README.md) | 新建模板 | 由工作流创建 | `actions` | **官网 7** · 仅离线 |
-| [查询实时指标、趋势与累计资源用量](examples/metrics/README.md) | 无需实例 | `TEMPLATE_ID`（按查询填写） | `metrics` | **官网 5** · 主流程通过 |
-
-## 官网实践教程索引
-
-按 2026-12-22 获取的[极速版实践教程目录](https://help.aliyun.com/zh/agent-sandbox/practical-tutorial/)逐篇对应。13 篇原文对应 14 个工程。**12 个主流程通过，2 个仅离线。** 大文件上传的两种方案分别计数。请先查看[逐篇审计与复验步骤](TUTORIALS.md)，区分默认路径、完整路径和需要人工操作的环节。
-
-| 官方教程 | 对应工程 | 测试结果 |
+| 任务 | 首选环境 | 能做什么 |
 |---|---|---|
-| [从 E2B 迁移](https://help.aliyun.com/zh/agent-sandbox/migrating-from-e2b) | [从 E2B 迁移并重连实例](examples/lifecycle/README.md) | 主流程通过 |
-| [AgentBay Linux 迁移](https://help.aliyun.com/zh/agent-sandbox/agent-bay-linux-desktop-migration-fc-agent-sandbox-desktop-guide) | [迁移 Linux 桌面操作](examples/linux-desktop/README.md) | 主流程通过 |
-| [AgentBay Windows 迁移](https://help.aliyun.com/zh/agent-sandbox/agentbay-windows-desktop-migration-agent-sandbox-express-edition-desktop-guide) | [迁移 Windows 桌面并验证真实输入](examples/windows-screen/README.md) | 主流程通过 |
-| [构建 SWE Agent](https://help.aliyun.com/zh/agent-sandbox/building-the-swe-agent) | [用 mini-SWE-agent 修复并判分 moto 7365](examples/swe/README.md) | 主流程通过 |
-| [查询监控与资源用量](https://help.aliyun.com/zh/agent-sandbox/query-monitoring-and-resource-usage-via-openapi) | [查询实时指标、趋势与累计资源用量](examples/metrics/README.md) | 主流程通过 |
-| [挂载 Skill](https://help.aliyun.com/zh/agent-sandbox/mount-skill-for-agent-in-sandbox) | [向 Claude Code 和 OpenClaw 挂载 Skill](examples/skill/README.md) | 主流程通过 |
-| [GitHub Actions 发布模板](https://help.aliyun.com/zh/agent-sandbox/publish-a-sandbox-template-with-github-actions) | [用 GitHub Actions 发布 Sandbox 模板](examples/actions/README.md) | 仅离线 |
-| [Traefik 灰度](https://help.aliyun.com/zh/agent-sandbox/using-traefik-for-service-traffic-grayscale-forwarding) | [用 Traefik 做定向与加权灰度](examples/traffic/README.md) | 主流程通过 |
-| [GHCR 私有镜像](https://help.aliyun.com/zh/agent-sandbox/build-sandbox-templates-with-ghcr-custom-images) | [从 GHCR 私有镜像构建 Sandbox 模板](examples/ghcr/README.md) | 仅离线 |
-| [OpenClaw](https://help.aliyun.com/zh/agent-sandbox/openclaw-custom-image) | [部署 OpenClaw Gateway 并验证 CLI 与 Skill](examples/openclaw/README.md) | 主流程通过 |
-| [Claude Code](https://help.aliyun.com/zh/agent-sandbox/claude-code-custom-image-1) | [用 Claude Code 修改 GitHub 仓库并验证 MCP 与 Skill](examples/claude/README.md) | 主流程通过 |
-| [Windows Computer Use](https://help.aliyun.com/zh/agent-sandbox/use-the-windows-computer-use-sandbox) | [从模板市场启动 Windows Computer Use](examples/windows-notepad/README.md) | 主流程通过 |
-| [大文件上传](https://help.aliyun.com/zh/agent-sandbox/upload-large-files-to-fc-agent-sandbox) | [按 25 MiB 分块直传并校验文件](examples/chunks/README.md)、[通过 OSS 中转并回传校验结果](examples/oss/README.md) | 两种方案均主流程通过 |
+| [用 SDK 构建 Base 模板](examples/build/README.md) | Base Runtime | 从官方镜像构建带标记文件的模板，轮询构建状态，再启动实例读取标记。 |
+| [从 GHCR 私有镜像构建模板](examples/ghcr/README.md) | 自定义镜像 | 用只读凭证拉取指定版本的私有镜像，创建沙箱模板并运行就绪探针。 |
+| [用 GitHub Actions 发布模板](examples/actions/README.md) | 自定义镜像 | 通过官方发布工作流构建镜像和模板，在本地核对发布产物、模板 ID 与实例验证结果。 |
+| [查询监控指标和资源用量](examples/metrics/README.md) | 无需创建模板 | 按账号、Team、模板或实例查询资源趋势、配额与累计用量，区分空数据和真实零值。 |
 
-## 维护与检查
+## 模板准备
 
-`python3 verify.py` 仅用标准库核查文件、链接和目录独立性。若要运行离线集成检查，在独立虚拟环境中执行 `python -m pip install -r verify-requirements.txt` 和 `python verify.py --full`。验证环境使用较新的管理 SDK，交付时也应按每个目录的 requirements.txt 复查。每个工程自带 runtime.py。检查脚本分别核对两个 GitHub 工程与其余工程的副本一致性，两组的地域校验范围不同。
+模板决定沙箱启动时有哪些软件和工具。**先看示例的第三步，按其中一种方式准备模板即可。** 已有满足要求的模板时，可以在同一地域和 Team 内复用它。创建模板和启动实例是两个步骤，释放实例后模板仍可保留。
+
+快速体验和以 Code Interpreter 为首选环境的示例直接使用[内置模板](https://help.aliyun.com/zh/agent-sandbox/using-the-cloud-sandbox-via-the-sdk) `code-interpreter-v1`，无需另行准备。需要在 Team 下准备官方模板时，示例采用以下两种方式。
+
+### 通过控制台复制
+
+使用 Base Runtime 的命令、文件和网络示例，以及 browser、Codex 和「从模板市场启动 Windows 桌面」都采用这种方式。这些示例的运行入口读取已有模板。
+
+1. 选择运行示例的地域，打开[模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)，找到案例地图中推荐的模板。
+2. 点击「使用此模板」，输入名称，选择沙箱 API Key 所属的 Team，点击「创建」。
+3. 进入「极速版 → 沙箱模板」，按名称找到副本。等状态为 `ready` 后，按示例手册将模板 ID 或自己设置的名称填入本例 `.env`。镜像地址和沙箱实例 ID 都不能填在这里。
+
+### 通过 SDK 从官方镜像构建
+
+这些示例在代码里指定镜像和资源规格。按示例提供的入口构建即可，无需提前在模板市场复制。
+
+| 示例 | 第一次运行 | 后续使用 |
+|---|---|---|
+| Claude Code、挂载 Skill、OpenClaw、Windows 记事本 | 在示例目录运行 `build.py`。先查询同一 Team 中的就绪模板，没有匹配项时再指定新名称构建。 | 把脚本输出的模板 ID 保存到本例 `.env`，之后只运行 `main.py`。 |
+| Linux 桌面 | 在北京地域启用示例的构建选项，`main.py` 通过 Desktop 官方镜像构建并启动桌面。 | 关闭构建选项，改用上次返回的 ID。 |
+| 构建 Base 模板 | `main.py` 用[阿里云 SDK](https://help.aliyun.com/zh/agent-sandbox/build-and-manage-custom-templates-with-code)创建带标记文件的模板，并启动实例读取标记。 | 该示例每次执行都会新建模板。只想使用已有模板时，直接在业务示例中填写其 ID。 |
+| SWE Agent | mini-SWE-agent 按题目镜像和资源规格查找模板，首次缺少时构建。 | 同一题目和规格可复用已构建的模板。 |
+
+私有镜像和自动发布示例使用自己的镜像来源。监控示例只查询已有资源，无需准备模板。
+
+## 国内服务配置
+
+- **沙箱接入。** 在根目录 `.env` 设置 `SANDBOX_REGION` 和 `E2B_API_KEY`。标准接入点由示例按[地域自动生成](https://help.aliyun.com/zh/agent-sandbox/e2b-sdk-integration-parameter-description)。切换地域时，请同时更换 Team 的密钥和模板，清除旧的端点覆盖值。
+- **模型调用。** 需要模型的示例使用阿里云百炼华北 2（北京）。将[百炼 API Key](https://help.aliyun.com/zh/model-studio/get-api-key) 填入 `DASHSCOPE_API_KEY`。使用[业务空间专属接入点](https://help.aliyun.com/zh/model-studio/regions)时另填 `BAILIAN_WORKSPACE_ID`。绘图示例可先设 `REPLAY=1` 使用自带脚本，仍会创建沙箱。
+- **管理接口与 OSS。** 使用阿里云原生 SDK 管理模板、查询监控或访问 OSS 时，按相应手册配置 RAM 凭证。使用 STS 临时凭证时同时填写安全令牌。沙箱 API Key 和 RAM 凭证用途不同。
+- **配置覆盖。** 非空值按进程环境变量、示例目录 `.env`、仓库根目录 `.env`、代码默认值的顺序读取。单独下载示例时，将所需配置写入示例目录的 `.env`。请勿提交密钥。

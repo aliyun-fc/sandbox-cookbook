@@ -14,7 +14,7 @@ last_updated: 2026-12-22
 
 ## 第一步 · 准备运行环境
 
-准备官方 Linux Desktop 模板和 e2b-desktop 客户端。没有现成模板时选北京地域，确认有构建权限和 4 核、8192 MiB 配额。构建会保留模板。
+首次构建使用北京地域，确认 Team 有模板构建权限和 4 核、8192 MiB 配额。第二步会安装 `e2b-desktop` 客户端。已有就绪 Desktop 模板时可按第三步直接复用。
 
 ## 第二步 · 安装本例依赖
 
@@ -36,23 +36,31 @@ Windows PowerShell 可用 `.venv\Scripts\Activate.ps1` 激活。默认命令只�
 
 在极速版控制台选定目标地域和 Team，准备同一 Team 的有效沙箱 API Key。填写 `SANDBOX_REGION` 和 `E2B_API_KEY`。程序按[官方接入规范](https://help.aliyun.com/zh/agent-sandbox/e2b-sdk-integration-parameter-description)生成 `https://api.<region>.sandbox.aliyuncs.com` 和 `<region>.sandbox.aliyuncs.com`。如有手动配置的 E2B_API_URL 或 E2B_DOMAIN，切换地域时需要同步更新或移除旧值。
 
-### 复制并配置 Desktop
+### 通过 SDK 构建并启动 Desktop
 
-1. 在 Agent Sandbox 控制台选择与 `SANDBOX_REGION` 一致的地域，打开[模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)，找到 **Desktop**。点「查看详情」确认环境符合本例要求。
-2. 点「使用此模板」，填写自己的模板名称，例如 `my-desktop`，选择与 `E2B_API_KEY` 对应的 Team，点「创建」。已有可用副本时跳过创建。
-3. 进入「极速版 → 沙箱模板」，选择同一 Team，按刚才的名称搜索。等状态变为 `ready`，从模板详情复制**模板 ID**，同时记下**模板名称**。
-4. 在本例 `.env` 中找到 `LINUX_TEMPLATE`，推荐填入副本 ID。也可按[模板名称](https://help.aliyun.com/zh/agent-sandbox/template-name)引用。下方两种写法只保留一种，替换尖括号及其中的内容。
+首次构建和启动由同一个 `main.py` 完成。若已有可用的 Desktop 模板，直接使用下面的复用配置。
+
+**首次构建。** 在本例 `.env` 填入北京 Team 的密钥和未被占用的模板名称，按第四步运行。请检查进程环境没有用其他地域的值覆盖下列设置。
 
 ```dotenv
-LINUX_TEMPLATE=<复制后的模板 ID>
-# 按名称运行时，删除上一行并取消下一行的注释
-# LINUX_TEMPLATE=my-desktop
-BUILD_DESKTOP=0
+SANDBOX_REGION=cn-beijing
+E2B_API_KEY=<北京 Team 的沙箱 API Key>
+BUILD_DESKTOP=1
+LINUX_TEMPLATE=cookbook-desktop
 ```
 
-只填自己 Team 中的副本名称或 ID。不要填市场卡片标题、镜像地址或沙箱实例 ID。
+执行 `--run` 时，程序调用 `Template.build`，使用北京官方镜像 `fc-e2b-registry.cn-beijing.cr.aliyuncs.com/runtime/desktop:v0.0.53` 构建。记下终端 `template` 后面的 ID。程序会继续启动桌面，无需再执行一次。模板会保留，可能产生费用。
 
-仅在需要自行构建时，将 LINUX_TEMPLATE 改为未使用的模板名并设置 BUILD_DESKTOP=1，程序用北京官方 runtime/desktop:v0.0.53 调用 Template.build。后续改回 0，填上返回的 ID。若要在本机浏览器观察和接管，另设 DESKTOP_STREAM=1，还需按官网实时流一节绑定数据面自定义域名，在 DESKTOP_DOMAIN 填写自己控制的已绑定域名。客户端会把沙箱请求发往该域名的 api 子域，勿填不可信地址。平台默认域名不适合直接打开 vnc.html。
+**后续复用。** 把地域和密钥设为已有模板所属地域和 Team 的值，改好下列两项后再按第四步运行。先移走上一次的 `output/screen.png`，避免覆盖。只启动实例时无需模板构建权限。
+
+```dotenv
+BUILD_DESKTOP=0
+LINUX_TEMPLATE=<已就绪的 Desktop 模板 ID>
+```
+
+### 可选的实时流
+
+若要在本机浏览器观察和接管，另设 DESKTOP_STREAM=1，还需按官网实时流一节绑定数据面自定义域名，在 DESKTOP_DOMAIN 填写自己控制的已绑定域名。客户端会把沙箱请求发往该域名的 api 子域，勿填不可信地址。平台默认域名不适合直接打开 vnc.html。
 
 ## 第四步 · 执行和核对
 

@@ -36,22 +36,21 @@ Windows PowerShell 可用 `.venv\Scripts\Activate.ps1` 激活。默认命令只�
 
 在极速版控制台选定目标地域和 Team，准备同一 Team 的有效沙箱 API Key。填写 `SANDBOX_REGION` 和 `E2B_API_KEY`。程序按[官方接入规范](https://help.aliyun.com/zh/agent-sandbox/e2b-sdk-integration-parameter-description)生成 `https://api.<region>.sandbox.aliyuncs.com` 和 `<region>.sandbox.aliyuncs.com`。如有手动配置的 E2B_API_URL 或 E2B_DOMAIN，切换地域时需要同步更新或移除旧值。
 
-### 复制并使用 Base Runtime 模板（可选）
+### 在控制台准备 Base Runtime
 
-1. 在 Agent Sandbox 控制台选择与 `SANDBOX_REGION` 一致的地域，打开[模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)，找到 **Base Runtime**。点「查看详情」确认环境符合本例要求。
-2. 点「使用此模板」，填写自己的模板名称，例如 `my-base`，选择与 `E2B_API_KEY` 对应的 Team，点「创建」。已有可用副本时跳过创建。
-3. 进入「极速版 → 沙箱模板」，选择同一 Team，按刚才的名称搜索。等状态变为 `ready`，从模板详情复制**模板 ID**，同时记下**模板名称**。
-4. 在本例 `.env` 中找到 `BASE_TEMPLATE`，推荐填入副本 ID。也可按[模板名称](https://help.aliyun.com/zh/agent-sandbox/template-name)引用。下方两种写法只保留一种，替换尖括号及其中的内容。
+`main.py` 只使用已有模板启动实例。若同一地域和 Team 已有符合要求的就绪模板，直接从第 3 项开始。
+
+1. 在 Agent Sandbox 控制台选择与 `SANDBOX_REGION` 一致的地域，打开[模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)，查找 **Base Runtime**，在详情中确认运行环境和规格符合第一步的要求。
+2. 点击「使用此模板」，输入自定义名称（例如 `my-base`），选择 `E2B_API_KEY` 所属的 Team，点击「创建」。
+3. 进入「极速版 → 沙箱模板」，在该 Team 下按名称搜索。等到状态为 `ready`，从详情页复制模板 ID，替换下方占位符并保存到本例 `.env`。
 
 ```dotenv
-BASE_TEMPLATE=<复制后的模板 ID>
-# 按名称运行时，删除上一行并取消下一行的注释
-# BASE_TEMPLATE=my-base
+BASE_TEMPLATE=<自己 Team 中的模板 ID>
 ```
 
-只填自己 Team 中的副本名称或 ID。不要填市场卡片标题、镜像地址或沙箱实例 ID。未指定时使用内置 `code-interpreter-v1`。
+也可将 `BASE_TEMPLATE` 的值换成自己设置的[模板名称](https://help.aliyun.com/zh/agent-sandbox/template-name)，例如 `my-base`。不要填写市场卡片标题、镜像地址或实例 ID。若配置留空，程序默认使用 `code-interpreter-v1`，请确认已填入目标模板。
 
-填 OSS_BUCKET、LOCAL_FILE、ALIBABA_CLOUD_ACCESS_KEY_ID、ALIBABA_CLOUD_ACCESS_KEY_SECRET。推荐使用 STS，此时还需配置 ALIBABA_CLOUD_SECURITY_TOKEN。使用 RAM AccessKey 时留空该项并确保没有旧 Token 覆盖。两条路径都用 V4 签名，密钥仅在本机参与签名。用 `python -c "import uuid;print(uuid.uuid4().hex)"` 生成独立 TRANSFER_ID，同一次未完成分片任务保留该值。默认使用 code-interpreter-v1，可填 BASE_TEMPLATE。
+填 OSS_BUCKET、LOCAL_FILE、ALIBABA_CLOUD_ACCESS_KEY_ID、ALIBABA_CLOUD_ACCESS_KEY_SECRET。推荐使用 STS，此时还需配置 ALIBABA_CLOUD_SECURITY_TOKEN。使用 RAM AccessKey 时留空该项并确保没有旧 Token 覆盖。两条路径都用 V4 签名，密钥仅在本机参与签名。用 `python -c "import uuid;print(uuid.uuid4().hex)"` 生成独立 TRANSFER_ID，同一次未完成分片任务保留该值。
 
 ## 第四步 · 执行和核对
 

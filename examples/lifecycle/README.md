@@ -14,7 +14,7 @@ last_updated: 2026-12-22
 
 ## 第一步 · 准备运行环境
 
-准备原应用使用的 SDK 版本记录、目标 Team 和独立测试凭证。先在原项目隔离环境用现有 E2B SDK 试接，下面的工程用推荐版本复验。
+在 Agent Sandbox 极速版选择地域和 Team，准备该 Team 的沙箱 API Key。初次体验无需已有项目。若要迁移应用，建议先记录原 SDK 版本，方便与本例的依赖对照。
 
 ## 第二步 · 安装本例依赖
 
@@ -36,36 +36,24 @@ Windows PowerShell 可用 `.venv\Scripts\Activate.ps1` 激活。默认命令只�
 
 在极速版控制台选定目标地域和 Team，准备同一 Team 的有效沙箱 API Key。填写 `SANDBOX_REGION` 和 `E2B_API_KEY`。程序按[官方接入规范](https://help.aliyun.com/zh/agent-sandbox/e2b-sdk-integration-parameter-description)生成 `https://api.<region>.sandbox.aliyuncs.com` 和 `<region>.sandbox.aliyuncs.com`。如有手动配置的 E2B_API_URL 或 E2B_DOMAIN，切换地域时需要同步更新或移除旧值。
 
-### 用自己的模板再跑一轮
+### 使用内置 Code Interpreter
 
-1. 在 Agent Sandbox 控制台选择与 `SANDBOX_REGION` 一致的地域，打开[模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)，找到 **Code Interpreter**。点「查看详情」确认环境符合本例要求。
-2. 点「使用此模板」，填写自己的模板名称，例如 `my-code`，选择与 `E2B_API_KEY` 对应的 Team，点「创建」。已有可用副本时跳过创建。
-3. 进入「极速版 → 沙箱模板」，选择同一 Team，按刚才的名称搜索。等状态变为 `ready`，从模板详情复制**模板 ID**，同时记下**模板名称**。
-4. 在本例 `.env` 中找到 `CODE_TEMPLATE`，推荐填入副本 ID。也可按[模板名称](https://help.aliyun.com/zh/agent-sandbox/template-name)引用。下方两种写法只保留一种，替换尖括号及其中的内容。
-
-```dotenv
-CODE_TEMPLATE=<复制后的模板 ID>
-# 按名称运行时，删除上一行并取消下一行的注释
-# CODE_TEMPLATE=my-code
-```
-
-只填自己 Team 中的副本名称或 ID。不要填市场卡片标题、镜像地址或沙箱实例 ID。设置副本后，程序先跑内置模板，再创建第二个实例验证副本。只跑第一轮时，确保进程、根目录和本例配置都没有设置 `CODE_TEMPLATE`。
-
-若需额外预装依赖，可按[代码构建模板](https://help.aliyun.com/zh/agent-sandbox/build-and-manage-custom-templates-with-code)自建，再按上述方法引用就绪模板。
+本例直接使用[官方内置模板](https://help.aliyun.com/zh/agent-sandbox/using-the-cloud-sandbox-via-the-sdk) `code-interpreter-v1`，无需复制或构建。首次运行请留空 `CODE_TEMPLATE`，并检查进程环境和根目录配置中是否已有非空值。如果它指向另一个模板，脚本会在释放第一个实例后，再创建一个计费实例复验该模板。
 
 ## 第四步 · 执行和核对
 
-先做本地配置预检。出现 `CONFIG OK` 后再执行第二行。这会使用计费资源。
+先做本地配置预检。出现 `CONFIG OK` 后再执行第二行。默认创建一个计费实例，超时时间为 90 秒。
 
 ```bash
 python main.py --preflight
 python main.py --run
 ```
 
-1. 首次只测内置模板时，留空 CODE_TEMPLATE。核对 get_info 返回的 ID 与创建结果一致，记录 ID。
-2. Sandbox.connect 取得新连接，写入 /tmp/session，用 cat 读取，再从原连接读取。两端一致才通过。
-3. 验证自有模板时，填入副本名称或 ID 后重跑。两次实例按顺序创建并各自释放，单个实例超时 90 秒。
-4. 在真实应用另行回归依赖的后台进程、PTY、端口或上传下载。用原生 Volume API 对照挂载权限，检查 SLS、指标及出网规则的全量替换。托管 MCP、代理隧道和 BYOC 要分别核实兼容性。
+1. 记下 `Created` 后的实例 ID。脚本自动核对 `get_info()` 返回的 ID 与创建结果是否一致。
+2. 脚本调用 `Sandbox.connect` 取得新连接，写入 `/tmp/session`，用 `cat` 读取，再从原连接读取。两次读取一致时终端会显示 `session-ok`。
+3. 仅在迁移已有应用、需要验证自有模板时，将已有模板的名称或 ID 写入 `CODE_TEMPLATE` 后重跑。两次实例按顺序创建并各自释放，单个实例超时 90 秒。
+
+首次体验到这里就完成了。迁移已有应用时，还需按[官方兼容范围](https://help.aliyun.com/zh/agent-sandbox/e2b-compatibility-explanation)单独验证应用依赖的后台进程、终端、端口和存储等能力。
 
 ## 第五步 · 清理和排错
 

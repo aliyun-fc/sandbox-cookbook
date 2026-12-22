@@ -31,21 +31,37 @@ def structure():
     check(len(projects) == 45, "Review domestic service coverage for new examples")
     index = (ROOT / "README.md").read_text("utf-8")
     report = (ROOT / "ACCEPTANCE.md").read_text("utf-8")
-    audit = (ROOT / "TUTORIALS.md").read_text("utf-8")
-    tutorial_ids = set(re.findall(r"\(examples/([^/]+)/README.md\)", audit))
+    tutorials = (ROOT / "TUTORIALS.md").read_text("utf-8")
+    check("(TUTORIALS.md)" in index, "Missing tutorial index link")
+    rows = [
+        line
+        for line in index.splitlines()
+        if line.startswith("| [") and "](examples/" in line
+    ]
+    check(len(rows) == len(projects), "Expected one map row per project")
+    for row in rows:
+        fields = row.strip("|").split("|")
+        check(
+            len(fields) == 3 and all(field.strip() for field in fields),
+            f"Incomplete map row: {row}",
+        )
+    tutorial_urls = set()
+    tutorial_ids = set(re.findall(r"\(examples/([^/]+)/README.md\)", tutorials))
     check(len(tutorial_ids) == 14, "Expected fourteen tutorial projects")
-    for line in audit.splitlines():
+    for line in tutorials.splitlines():
         if not line.startswith("| ["):
             continue
         source = re.search(
             r"\((https://help.aliyun.com/zh/agent-sandbox/[^)]+)\)", line
         )
-        check(source and source[1] in index, "Missing official tutorial")
+        check(source, "Missing official tutorial URL")
+        tutorial_urls.add(source[1])
         for example in re.findall(r"\(examples/([^/]+)/README.md\)", line):
             check(
                 source[1] in (EXAMPLES / example / "README.md").read_text(),
                 "Wrong tutorial URL: " + example,
             )
+    check(len(tutorial_urls) == 13, "Expected thirteen official tutorials")
     for page in [*ROOT.glob("*.md"), *EXAMPLES.glob("*/README.md")]:
         body = page.read_text("utf-8")
         for href in re.findall(r"\]\(([^)]+)\)", body):
@@ -94,7 +110,10 @@ def structure():
             "Dependency mirror",
         )
         link = f"examples/{path.name}/README.md"
-        check(link in index and link in report, f"Missing project link: {link}")
+        check(
+            sum(f"]({link})" in row for row in rows) == 1 and link in report,
+            f"Missing project link: {link}",
+        )
         body = (path / "README.md").read_text("utf-8")
         for step in (
             "第一步",
@@ -265,10 +284,19 @@ def market_checks(runtime, config, name):
         == target,
         "Unexpected template spec",
     )
-    check(
-        builder.HANGZHOU_IMAGE in (runtime.HERE / "README.md").read_text(),
-        "Image missing from guide",
-    )
+    guide = (runtime.HERE / "README.md").read_text()
+    if name == "windows-notepad":
+        check(
+            "使用此模板" in guide and "python build.py" not in guide,
+            "Expected marketplace steps",
+        )
+    else:
+        check(builder.HANGZHOU_IMAGE in guide, "Image missing from guide")
+        check(
+            "python build.py --run" in guide and "使用此模板" not in guide,
+            "Expected SDK steps",
+        )
+    check(builder.SETTING in guide, "Missing template ID setting")
     for invalid in (
         dict(named, SANDBOX_REGION="cn-shanghai"),
         {**named, builder.IMAGE: "registry.invalid/image:v1"},

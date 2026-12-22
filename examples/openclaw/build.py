@@ -127,7 +127,7 @@ def run(cfg):
         return
     require(
         cfg.get(NAME),
-        f"No ready match. Copy from the marketplace or set {NAME} to create one.",
+        f"No ready match. Set {NAME} to a new name and rerun to build.",
     )
     response = api.create_template(build_request(cfg)).body
     require(response and response.template_id, "No template ID returned")
