@@ -14,7 +14,7 @@ last_updated: 2026-12-22
 
 ## 第一步 · 准备运行环境
 
-准备同地域私有 Bucket、有效 STS 与 Linux 模板，包含 curl 和 sha256sum。授予 sandbox-transfer 下本次任务前缀的分片、检查、读取、写入和删除权限。确认沙箱可访问 OSS 内网域名。文件较大时会消耗 OSS 存储、请求与本地网络流量。
+准备同地域私有 Bucket、有效 RAM 凭证与 Linux 模板，包含 curl 和 sha256sum。授予 sandbox-transfer 下本次任务前缀的分片、检查、读取、写入和删除权限。确认沙箱可访问 OSS 内网域名。文件较大时会消耗 OSS 存储、请求与本地网络流量。
 
 ## 第二步 · 安装本例依赖
 
@@ -36,7 +36,7 @@ Windows PowerShell 可用 `.venv\Scripts\Activate.ps1` 激活。默认命令只�
 
 在极速版控制台选定目标地域和 Team，准备同一 Team 的有效沙箱 API Key。填写 `SANDBOX_REGION` 和 `E2B_API_KEY`。程序按[官方接入规范](https://help.aliyun.com/zh/agent-sandbox/e2b-sdk-integration-parameter-description)生成 `https://api.<region>.sandbox.aliyuncs.com` 和 `<region>.sandbox.aliyuncs.com`。如有手动配置的 E2B_API_URL 或 E2B_DOMAIN，切换地域时需要同步更新或移除旧值。
 
-填 OSS_BUCKET、LOCAL_FILE、ALIBABA_CLOUD_ACCESS_KEY_ID、ALIBABA_CLOUD_ACCESS_KEY_SECRET、ALIBABA_CLOUD_SECURITY_TOKEN。用 `python -c "import uuid;print(uuid.uuid4().hex)"` 生成独立 TRANSFER_ID，同一次未完成分片任务保留该值。默认使用 code-interpreter-v1，可填 BASE_TEMPLATE。
+填 OSS_BUCKET、LOCAL_FILE、ALIBABA_CLOUD_ACCESS_KEY_ID、ALIBABA_CLOUD_ACCESS_KEY_SECRET。推荐使用 STS，此时还需配置 ALIBABA_CLOUD_SECURITY_TOKEN。使用 RAM AccessKey 时留空该项并确保没有旧 Token 覆盖。两条路径都用 V4 签名，密钥仅在本机参与签名。用 `python -c "import uuid;print(uuid.uuid4().hex)"` 生成独立 TRANSFER_ID，同一次未完成分片任务保留该值。默认使用 code-interpreter-v1，可填 BASE_TEMPLATE。
 
 ## 第四步 · 执行和核对
 
@@ -48,12 +48,12 @@ python main.py --run
 ```
 
 1. 客户端对私有桶使用公网接入点。对达到阈值的文件通过 resumable_upload 分片上传，阈值和分片大小均为 10 MiB，4 个线程。输入和结果分别位于 sandbox-transfer 下对应任务的 input 和 result 目录。
-2. 用同地域内网 Endpoint 生成有效期 3600 秒的 GET 和 PUT 签名 URL。只有签名请求传入实例，STS 凭证留在本机。
+2. 用同地域内网 Endpoint 生成有效期 3600 秒的 GET 和 PUT 签名 URL。只有签名请求传入实例，AccessKey 和临时凭证留在本机。
 3. 在 600 秒沙箱内以 curl 下载，计算 SHA-256，生成 .sha256 文件并用 PUT 上传。不要在日志输出签名地址。
 4. 本机通过公网端点读取结果对象，逐字比对本地摘要。程序随后按任务路径清理两个对象。
 
 ## 第五步 · 清理和排错
 
-若签名失败，核对地域、STS 有效期和对象权限。中断后检查未完成分片、残留对象及历史版本。为防止覆盖，检测到同名已完成对象时会停止，先核查归属再决定是否使用新任务 ID。
+若签名失败，核对地域、凭证有效期和对象权限。中断后检查未完成分片、残留对象及历史版本。为防止覆盖，检测到同名已完成对象时会停止，先核查归属再决定是否使用新任务 ID。
 
 程序在退出时请求释放本次创建的实例。确认出现 `Released` 和最终 `PASS`。若进程被中断或释放未确认，到对应地域和 Team 按实例 ID 核对，避免遗留计费实例。

@@ -87,8 +87,19 @@ def check():
     require("summarize-changes" in SUMMARY_SKILL, "Missing review skill")
 
 
+MCP_EXEC = (
+    "npx --yes --ignore-scripts --registry=https://registry.npmmirror.com "
+    "@modelcontextprotocol/server-filesystem@1.0.0 /home/user"
+)
+
+
 def run(cfg):
-    hosts = [bailian_host(cfg), "github.com"]
+    hosts = [
+        bailian_host(cfg),
+        "github.com",
+        "registry.npmmirror.com",
+        "cdn.npmmirror.com",
+    ]
     if cfg.get("HTTP_MCP_HOST"):
         hosts.append(cfg["HTTP_MCP_HOST"])
     repo = "/home/user/repo"
@@ -110,6 +121,7 @@ def run(cfg):
             + ".git",
             path=repo,
             depth=1,
+            timeout=90,
             **auth,
         )
 
@@ -137,6 +149,14 @@ def run(cfg):
             require(obj.get("result") and not obj.get("is_error"), "Failed JSON result")
             return obj
 
+        command(
+            MCP_EXEC + " </dev/null",
+            envs={
+                "npm_config_audit": "false",
+                "npm_config_fetch_retries": "1",
+                "npm_config_fetch_timeout": "20000",
+            },
+        )
         ask("Improve error handling for every API endpoint in this repository.")
         patch = command("git diff HEAD")
         require(patch.strip(), "Expected edits to tracked endpoints")
@@ -177,8 +197,13 @@ def run(cfg):
             "Use slog in this Go service. Follow the error patterns under pkg/errors.",
         )
         print(ask("Implement a /healthz route."))
-        command(
-            "claude mcp add --transport stdio fs -- mcp-server-filesystem /home/user"
+        command("claude mcp add --transport stdio fs -- " + MCP_EXEC)
+        require(
+            any(
+                "fs:" in line and "Connected" in line
+                for line in command("claude mcp list").splitlines()
+            ),
+            "Filesystem MCP not connected",
         )
         print(ask("Use the fs MCP tool to summarize entries in /home/user."))
         if cfg.get("HTTP_MCP_HOST"):

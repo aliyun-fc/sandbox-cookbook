@@ -26,7 +26,6 @@ def validate(cfg):
         "LOCAL_FILE",
         "ALIBABA_CLOUD_ACCESS_KEY_ID",
         "ALIBABA_CLOUD_ACCESS_KEY_SECRET",
-        "ALIBABA_CLOUD_SECURITY_TOKEN",
     )
     require(
         re.fullmatch(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", cfg["OSS_BUCKET"]),
@@ -43,17 +42,22 @@ def check():
     require(callable(oss2.resumable_upload), "Missing multipart support")
 
 
+def credentials(cfg):
+    key = cfg["ALIBABA_CLOUD_ACCESS_KEY_ID"]
+    secret = cfg["ALIBABA_CLOUD_ACCESS_KEY_SECRET"]
+    token = cfg.get("ALIBABA_CLOUD_SECURITY_TOKEN")
+    if token:
+        return oss2.StsAuth(key, secret, token, auth_version=oss2.AUTH_VERSION_4)
+    return oss2.AuthV4(key, secret)
+
+
 def run(cfg):
-    auth = oss2.StsAuth(
-        cfg["ALIBABA_CLOUD_ACCESS_KEY_ID"],
-        cfg["ALIBABA_CLOUD_ACCESS_KEY_SECRET"],
-        cfg["ALIBABA_CLOUD_SECURITY_TOKEN"],
-    )
+    auth = credentials(cfg)
     name = cfg["OSS_BUCKET"]
     site = region(cfg)
     host = f"oss-{site}-internal.aliyuncs.com"
-    public = oss2.Bucket(auth, f"https://oss-{site}.aliyuncs.com", name)
-    internal = oss2.Bucket(auth, "https://" + host, name)
+    public = oss2.Bucket(auth, f"https://oss-{site}.aliyuncs.com", name, region=site)
+    internal = oss2.Bucket(auth, "https://" + host, name, region=site)
     path = Path(cfg["LOCAL_FILE"]).expanduser()
     prefix = "sandbox-transfer/" + cfg["TRANSFER_ID"]
     source = f"{prefix}/input/{path.name}"

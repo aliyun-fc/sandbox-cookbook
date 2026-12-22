@@ -36,6 +36,30 @@ Windows PowerShell 可用 `.venv\Scripts\Activate.ps1` 激活。默认命令只�
 
 在极速版控制台选定目标地域和 Team，准备同一 Team 的有效沙箱 API Key。填写 `SANDBOX_REGION` 和 `E2B_API_KEY`。程序按[官方接入规范](https://help.aliyun.com/zh/agent-sandbox/e2b-sdk-integration-parameter-description)生成 `https://api.<region>.sandbox.aliyuncs.com` 和 `<region>.sandbox.aliyuncs.com`。如有手动配置的 E2B_API_URL 或 E2B_DOMAIN，切换地域时需要同步更新或移除旧值。
 
+### 准备 Claude Code 模板
+
+**优先复用。** 在[模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)打开 Claude Code，选择「使用此模板」，复制到目标地域和 Team。已有可信模板可直接使用。等状态变为 `ready`，将模板 ID 填入 `CLAUDE_TEMPLATE`。不要将镜像地址或市场卡片名填入该字段。此时跳过下面的 SDK 步骤。
+
+**可选的 SDK 路径。** 本例的 `build.py` 使用[阿里云 Sandbox SDK](https://help.aliyun.com/zh/agent-sandbox/build-and-manage-custom-templates-with-code)。杭州默认使用以下镜像，二代 `linux-amd64`，2 核、2048 MB 内存、15360 MB 磁盘。
+
+```text
+fc-e2b-registry.cn-hangzhou.cr.aliyuncs.com/runtime-v2/claude-code:v0.1.6
+```
+
+1. 在本例 `.env` 填写 `SANDBOX_TEAM_ID`、`ALIBABA_CLOUD_ACCESS_KEY_ID` 和 `ALIBABA_CLOUD_ACCESS_KEY_SECRET`。使用 STS 时同时设置 `ALIBABA_CLOUD_SECURITY_TOKEN`。其他地域需先确认该地域已发布对应版本，再填写完整的 `SANDBOX_CLAUDE_IMAGE`，不要直接替换杭州地址中的地域。
+2. 先留空 `SANDBOX_CLAUDE_TEMPLATE`，检查进程和全局配置也没有赋值。在本目录执行下列命令。第一条离线检查，第二条用 `ListTemplates` 只读查询当前 Team 中镜像、代际和系统匹配的就绪模板。
+
+```bash
+python build.py --preflight
+python build.py --run
+```
+
+3. 若输出多行，先在控制台核对来源、启动命令、挂载和权限。只选一个可信 ID，把对应的 `CLAUDE_TEMPLATE=...` 写入本例 `.env`。
+4. 仅当确需新建时，给 `SANDBOX_CLAUDE_TEMPLATE` 填入新名称（如 `cookbook-skill`），再执行上面两条命令。这会按名称查询，没有同名模板才调用 `CreateTemplate` 和 `GetTemplate`，需要相应权限。已有同名但不匹配时停止。等待就绪后按上一步填写 ID。
+5. 新建模板会保留，可能计费。等待超过 20 分钟先按已打印的 ID 在控制台检查。验收后只删除自己新建且无人使用的模板。
+
+### 运行参数
+
 填 CLAUDE_TEMPLATE、DASHSCOPE_API_KEY，建议填 BAILIAN_WORKSPACE_ID。默认采用教程中的 qwen3.8-max，BAILIAN_MODEL 可换为已开通的国内千问模型。保留 my-skills/summarize-changes 的目录结构，检查 SKILL.md 中的 name、description 与引用文件。只把打算上传的文件放入该目录。
 
 ## 第四步 · 执行和核对

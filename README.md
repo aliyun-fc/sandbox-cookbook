@@ -48,8 +48,18 @@ python main.py --preflight
 - 进程变量优先于案例 .env，其次为仓库根 .env，最后使用代码默认值。只读取非空项。根目录由 `.cookbook` 标识，复制单个工程后不会沿目录向上寻找其他应用的凭证。只在可信工作目录运行并将 .env 权限限制为当前用户。
 - [官方 SDK 快速开始](https://help.aliyun.com/zh/agent-sandbox/using-the-cloud-sandbox-via-the-sdk)推荐的执行 SDK 为 `e2b==2.51.0`，解释器为 `e2b-code-interpreter==2.10.0`。按[接入参数](https://help.aliyun.com/zh/agent-sandbox/e2b-sdk-integration-parameter-description)绑定 `https://api.<region>.sandbox.aliyuncs.com` 与 `<region>.sandbox.aliyuncs.com`。可从地域自动计算，手工覆盖必须成对匹配。默认使用标准公网接入点。OpenClaw 和 Linux 桌面浏览器场景按原文另配绑定域名，Actions 采用官方仓库的地区表。
 - [模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)中的卡片名称用于选型。将 Base Runtime 复制到目标 Team，等状态为 ready 后把 ID 填入 BASE_TEMPLATE。未指定时基础案例使用官网内置 `code-interpreter-v1`。需要 Python 内核时使用该内置模板或 CODE_TEMPLATE。浏览器、桌面和 CLI 请按对应 README 提供就绪模板。不会自动访问其他云的模板库。
-- 独立 Base、Windows 和 GHCR 模板创建走[阿里云原生 SDK](https://help.aliyun.com/zh/agent-sandbox/build-and-manage-custom-templates-with-code) 1.2.3，监控示例用包含两种查询方法的 1.6.0。管理接入点为 `sandbox.<region>.aliyuncs.com`。SWE、Linux Desktop 和 GitHub Actions 遵循各自教程的模板构建方式。仅在相应案例配置 RAM 凭证与 Team ID。使用 STS 时三项应成套更新。
+- 独立 Base、Windows、Claude Code、OpenClaw 和 GHCR 模板创建走[阿里云原生 SDK](https://help.aliyun.com/zh/agent-sandbox/build-and-manage-custom-templates-with-code) 1.2.3，监控示例用包含两种查询方法的 1.6.0。管理接入点为 `sandbox.<region>.aliyuncs.com`。SWE、Linux Desktop 和 GitHub Actions 遵循各自教程的模板构建方式。仅在相应案例配置 RAM 凭证与 Team ID。使用 STS 时三项应成套更新。
 - 示例默认不执行云操作。请先读目标案例的费用、网络与清理说明。沙箱访问令牌不会发给模型。模型任务请用无私有挂载的空白模板。不要用批量重试处理创建超时，先查实例列表，防止重复计费。
+
+### 杭州模板速查
+
+在模板市场复制到目标 Team，等到 `ready` 后填入模板 ID。下面 5 个工程均附独立的 `build.py`。配置管理凭证和 Team ID 后，留空对应的 `SANDBOX_*_TEMPLATE` 名称，运行 `python build.py --run` 只查询匹配的模板。指定新名称会创建持久模板，详见各自手册。镜像前缀为 `fc-e2b-registry.cn-hangzhou.cr.aliyuncs.com/runtime-v2/`。
+
+| 市场模板 | 路径和版本 | 运行时配置 | 适用工程 |
+| --- | --- | --- | --- |
+| Claude Code | `claude-code:v0.1.6` | CLAUDE_TEMPLATE | [Claude Code](examples/claude/README.md)、[Skill](examples/skill/README.md) |
+| OpenClaw | `openclaw:v0.1.5` | OPENCLAW_TEMPLATE | [OpenClaw](examples/openclaw/README.md) |
+| Windows Base | `fc-e2b-windows:winserver2025-spike-master-alignment-20260923-f87c466957e4d6c12688a29d` | WINDOWS_TEMPLATE | [桌面输入](examples/windows-screen/README.md)、[模板启动](examples/windows-notepad/README.md) |
 
 ## 案例地图
 

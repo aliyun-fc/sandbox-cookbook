@@ -105,8 +105,13 @@ def run(cfg):
             "config set gateway.controlUi.allowedOrigins "
             + shlex.quote(json.dumps([origin]))
         )
-        for setting in ("allowInsecureAuth", "dangerouslyDisableDeviceAuth"):
-            cli("config set gateway.controlUi." + setting + " false")
+        ui = json.loads(cli("config get gateway.controlUi --json"))
+        require(
+            not ui.get("allowInsecureAuth")
+            and not ui.get("dangerouslyDisableDeviceAuth")
+            and ui.get("allowedOrigins") == [origin],
+            "Check Gateway origin and device authentication",
+        )
         secret = {"OPENCLAW_GATEWAY_TOKEN": token}
 
         def start():

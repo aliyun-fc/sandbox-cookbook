@@ -20,9 +20,9 @@ last_updated: 2026-12-22
 | [8. Traefik 灰度](https://help.aliyun.com/zh/agent-sandbox/using-traefik-for-service-traffic-grayscale-forwarding) · [traffic](examples/traffic/README.md) | 固定 3∶1，仅采样 12 次 | v1 → Traefik → 独立基线 → v2 → 100/0、70/30、30/70 热加载 → 两轮 Header 定向 | 完整示例六轮各 100 次。使用 SDK 流量令牌，保留校验和。 |
 | [9. GHCR](https://help.aliyun.com/zh/agent-sandbox/build-sandbox-templates-with-ghcr-custom-images) · [ghcr](examples/ghcr/README.md) | 用 uname 替代文档探针 | 私有鉴权 → CreateTemplate → GetTemplate → 实例 → 90 秒内等待并校验 sandbox-ok → 释放 | 模板保留。构建地域需能拉取 GHCR。 |
 | [10. OpenClaw](https://help.aliyun.com/zh/agent-sandbox/openclaw-custom-image) · [openclaw](examples/openclaw/README.md) | 只有本地 CLI 标记 | 注册百炼 → Gateway 与来源 → CLI → Control UI 配对 → 重启 → Managed、Workspace、目录 Skill | CONTROL_DOMAIN 开启浏览器。保留安全模式，不关闭设备认证，不连接外部 Skill 市场。 |
-| [11. Claude Code](https://help.aliyun.com/zh/agent-sandbox/claude-code-custom-image-1) · [claude](examples/claude/README.md) | 只有标记文件 | GitHub 浅克隆 → 编辑和 diff → JSON、JSONL → 恢复会话 → CLAUDE.md → 两类 MCP → 三种 Skill | 预装本地 MCP，HTTP_MCP_HOST 使用阿里云服务代替 DeepWiki。缺少主机则跳过 HTTP。 |
+| [11. Claude Code](https://help.aliyun.com/zh/agent-sandbox/claude-code-custom-image-1) · [claude](examples/claude/README.md) | 只有标记文件 | GitHub 浅克隆 → 编辑和 diff → JSON、JSONL → 恢复会话 → CLAUDE.md → 两类 MCP → 三种 Skill | npx 从国内镜像启动文件系统 MCP，HTTP_MCP_HOST 使用阿里云服务代替 DeepWiki。缺少主机则跳过 HTTP。 |
 | [12. Windows Computer Use](https://help.aliyun.com/zh/agent-sandbox/use-the-windows-computer-use-sandbox) · [windows-notepad](examples/windows-notepad/README.md) | 把记事本任务归给入口页 | 市场选择并复制 Windows Base → SDK 启动 → 运行脚本 → 浏览器接管 → 释放 | 此页没有具体脚本，身份和分辨率检查是工程补充。PAUSE_FOR_BROWSER 开启人工操作。 |
-| [13. 大文件上传](https://help.aliyun.com/zh/agent-sandbox/upload-large-files-to-fc-agent-sandbox) · [chunks](examples/chunks/README.md) / [oss](examples/oss/README.md) | 遗漏 OSS 回传，直传用 1 MiB 合成样本 | 方案一分片上传 → 内网 GET → 哈希 → PUT → 客户端读取比对。方案二真实文件 → 25 MiB 顺序写 → 合并 → 校验 → 清理 | 保持原文两条独立方案。OSS 使用 STS 和独立任务前缀，完成后清理临时对象。 |
+| [13. 大文件上传](https://help.aliyun.com/zh/agent-sandbox/upload-large-files-to-fc-agent-sandbox) · [chunks](examples/chunks/README.md) / [oss](examples/oss/README.md) | 遗漏 OSS 回传，直传用 1 MiB 合成样本 | 方案一分片上传 → 内网 GET → 哈希 → PUT → 客户端读取比对。方案二真实文件 → 25 MiB 顺序写 → 合并 → 校验 → 清理 | 保持原文两条独立方案。OSS 使用 STS 或 AccessKey、V4 签名和独立任务前缀，完成后清理临时对象。 |
 
 ## 如何复核
 

@@ -211,7 +211,114 @@ def bailian_checks(recipe, name, runtime, config):
                 check(provider["wire_api"] == "responses", "Codex transport")
 
 
+def market_checks(runtime, config, name):
+    builder = module(runtime.HERE / "build.py")
+    builder.check()
+    cfg = dict(
+        config,
+        SANDBOX_TEAM_ID="test",
+        ALIBABA_CLOUD_ACCESS_KEY_ID="fixture",
+        ALIBABA_CLOUD_ACCESS_KEY_SECRET="fixture",
+    )
+    builder.validate(cfg)
+    named = {**cfg, builder.NAME: "cookbook-demo"}
+    req = builder.build_request(named)
+    spec = req.body.runtime_config
+    expected = {
+        "claude": (
+            "CLAUDE_TEMPLATE=",
+            "claude-code:v0.1.6",
+            2,
+            2048,
+            15360,
+            "linux-amd64",
+        ),
+        "openclaw": (
+            "OPENCLAW_TEMPLATE=",
+            "openclaw:v0.1.5",
+            2,
+            4096,
+            15360,
+            "linux-amd64",
+        ),
+        "windows-screen": (
+            "WINDOWS_TEMPLATE=",
+            "fc-e2b-windows:winserver2025-spike-master-alignment-20260923-f87c466957e4d6c12688a29d",
+            16,
+            16384,
+            61440,
+            "windows-osworld",
+        ),
+    }
+    target = expected[
+        {"skill": "claude", "windows-notepad": "windows-screen"}.get(name, name)
+    ]
+    check(
+        (
+            builder.SETTING,
+            spec.sandbox_config.image.rsplit("/", 1)[1],
+            spec.cpu,
+            spec.memory_size,
+            spec.disk_size,
+            spec.sandbox_config.os_type,
+        )
+        == target,
+        "Unexpected template spec",
+    )
+    check(
+        builder.HANGZHOU_IMAGE in (runtime.HERE / "README.md").read_text(),
+        "Image missing from guide",
+    )
+    for invalid in (
+        dict(named, SANDBOX_REGION="cn-shanghai"),
+        {**named, builder.IMAGE: "registry.invalid/image:v1"},
+    ):
+        try:
+            builder.validate(invalid)
+        except runtime.Invalid:
+            continue
+        raise AssertionError("Accepted unverified image")
+    with patch.object(builder, "client") as client:
+        api = client.return_value
+        empty = Mock(templates=[], next_token=None)
+        api.list_templates.return_value.body = empty
+        try:
+            builder.run(cfg)
+        except runtime.Invalid:
+            pass
+        else:
+            raise AssertionError("Missing name must not create a template")
+        api.create_template.assert_not_called()
+        api.create_template.return_value.body.template_id = "new"
+        api.get_template.return_value.body.status.state = "ready"
+        builder.run(named)
+        api.create_template.assert_called_once()
+        existing = Mock(runtime_config=spec, template_id="existing")
+        existing.name = named[builder.NAME]
+        existing.status.state = "ready"
+        api.list_templates.side_effect = [
+            Mock(body=Mock(templates=[], next_token="second")),
+            Mock(body=Mock(templates=[existing], next_token=None)),
+        ]
+        builder.run(cfg)
+        api.create_template.assert_called_once()
+        api.list_templates.side_effect = None
+        existing.status.state = "building"
+        api.list_templates.return_value.body = Mock(
+            templates=[existing], next_token=None
+        )
+        try:
+            builder.run(named)
+        except runtime.Invalid:
+            pass
+        else:
+            raise AssertionError("Existing name not protected")
+        api.create_template.assert_called_once()
+
+
 def tutorial_checks(name, recipe, runtime, config):
+    if name in {"claude", "openclaw", "skill", "windows-screen", "windows-notepad"}:
+        market_checks(runtime, config, name)
     if name == "metrics":
         plans = recipe.queries(
             {
@@ -265,6 +372,8 @@ def tutorial_checks(name, recipe, runtime, config):
     elif name == "claude":
 
         def invoke(command, **kwargs):
+            if command == "claude mcp list":
+                return Mock(stdout="fs: filesystem - Connected")
             if "--output-format json" in command:
                 return Mock(stdout='notice\n{"result":"ok","session_id":"session-a"}')
             if "--output-format stream-json" in command:
@@ -297,6 +406,7 @@ def tutorial_checks(name, recipe, runtime, config):
             for part in (
                 "git diff HEAD",
                 "--resume session-a",
+                "server-filesystem@1.0.0",
                 "--transport stdio",
                 "--transport http",
                 "/summarize-changes",
@@ -310,6 +420,8 @@ def tutorial_checks(name, recipe, runtime, config):
     elif name == "openclaw":
 
         def dispatch(cmd, **opts):
+            if "config get gateway.controlUi" in cmd:
+                return Mock(stdout='{"allowedOrigins":["https://example.invalid"]}')
             if "ss -ltn" in cmd:
                 return Mock(stdout="free" if "echo free" in cmd else "ready")
             if "skills list" in cmd:
@@ -415,6 +527,18 @@ def tutorial_checks(name, recipe, runtime, config):
         import hashlib
         import io
 
+        check(
+            isinstance(
+                recipe.credentials(
+                    {
+                        "ALIBABA_CLOUD_ACCESS_KEY_ID": "dummy",
+                        "ALIBABA_CLOUD_ACCESS_KEY_SECRET": "dummy",
+                    }
+                ),
+                recipe.oss2.AuthV4,
+            ),
+            "OSS V4 AccessKey",
+        )
         with (
             patch.object(recipe, "instance") as manager,
             patch.object(recipe.oss2, "Bucket") as bucket,
@@ -454,7 +578,6 @@ def tutorial_checks(name, recipe, runtime, config):
                 "Remote processing",
             )
     elif name == "windows-screen":
-        module(runtime.HERE / "build.py").check()
         with (
             patch.object(recipe, "instance") as session,
             patch.object(recipe, "artifact") as artifact,
