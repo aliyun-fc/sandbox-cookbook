@@ -2,21 +2,14 @@
 
 import hashlib
 import re
-import uuid
+import shlex
 from pathlib import Path
 
 import oss2
 from runtime import Sandbox, connection, instance, main, need, region, require
 
-TTL = 300
-FETCH = """import hashlib, os, urllib.request
-digest = hashlib.sha256()
-with urllib.request.urlopen(os.environ['SIGNED'], timeout=60) as response, open('/tmp/file', 'wb') as file:
-    while block := response.read(1024*1024):
-        digest.update(block)
-        file.write(block)
-print(digest.hexdigest())
-"""
+TTL = 600
+PART = 10 * 1024 * 1024
 
 
 def template_id(cfg):
@@ -29,6 +22,7 @@ def validate(cfg):
     need(
         cfg,
         "OSS_BUCKET",
+        "TRANSFER_ID",
         "LOCAL_FILE",
         "ALIBABA_CLOUD_ACCESS_KEY_ID",
         "ALIBABA_CLOUD_ACCESS_KEY_SECRET",
@@ -38,45 +32,80 @@ def validate(cfg):
         re.fullmatch(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", cfg["OSS_BUCKET"]),
         "Check OSS_BUCKET",
     )
-    require(Path(cfg["LOCAL_FILE"]).is_file(), "Check LOCAL_FILE")
+    require(
+        re.fullmatch("[a-zA-Z0-9_-]{1,80}", cfg["TRANSFER_ID"]),
+        "Use a unique transfer identifier",
+    )
+    require(Path(cfg["LOCAL_FILE"]).expanduser().is_file(), "Check LOCAL_FILE")
 
 
 def check():
-    compile(FETCH, "fetch", "exec")
+    require(callable(oss2.resumable_upload), "Missing multipart support")
 
 
 def run(cfg):
-    host = f"{cfg['OSS_BUCKET']}.oss-{region(cfg)}.aliyuncs.com"
-    with instance(
-        cfg, template_id(cfg), TTL, Sandbox, internet=True, allowed_host=host
-    ) as box:
-        auth = oss2.StsAuth(
-            cfg["ALIBABA_CLOUD_ACCESS_KEY_ID"],
-            cfg["ALIBABA_CLOUD_ACCESS_KEY_SECRET"],
-            cfg["ALIBABA_CLOUD_SECURITY_TOKEN"],
-        )
-        name = cfg["OSS_BUCKET"]
-        bucket = oss2.Bucket(auth, "https://oss-" + region(cfg) + ".aliyuncs.com", name)
-        key = "cookbook/" + uuid.uuid4().hex
-        path = Path(cfg["LOCAL_FILE"])
-        digest = hashlib.sha256()
-        with path.open("rb") as source:
-            while block := source.read(1024 * 1024):
-                digest.update(block)
-        bucket.put_object_from_file(
-            key, str(path), headers={"x-oss-forbid-overwrite": "true"}
-        )
-        try:
-            url = bucket.sign_url("GET", key, 180)
-            box.files.write("/tmp/fetch.py", FETCH)
-            got = box.commands.run(
-                "python3 /tmp/fetch.py", envs={"SIGNED": url}, timeout=130
+    auth = oss2.StsAuth(
+        cfg["ALIBABA_CLOUD_ACCESS_KEY_ID"],
+        cfg["ALIBABA_CLOUD_ACCESS_KEY_SECRET"],
+        cfg["ALIBABA_CLOUD_SECURITY_TOKEN"],
+    )
+    name = cfg["OSS_BUCKET"]
+    site = region(cfg)
+    host = f"oss-{site}-internal.aliyuncs.com"
+    public = oss2.Bucket(auth, f"https://oss-{site}.aliyuncs.com", name)
+    internal = oss2.Bucket(auth, "https://" + host, name)
+    path = Path(cfg["LOCAL_FILE"]).expanduser()
+    prefix = "sandbox-transfer/" + cfg["TRANSFER_ID"]
+    source = f"{prefix}/input/{path.name}"
+    result = f"{prefix}/result/{path.name}.sha256"
+    require(
+        not public.object_exists(result) and not public.object_exists(source),
+        "Choose a fresh TRANSFER_ID for completed objects",
+    )
+    oss2.resumable_upload(
+        public,
+        source,
+        str(path),
+        multipart_threshold=PART,
+        part_size=PART,
+        num_threads=4,
+    )
+    try:
+        urls = {
+            "DOWNLOAD": internal.sign_url("GET", source, 3600, slash_safe=True),
+            "UPLOAD": internal.sign_url("PUT", result, 3600, slash_safe=True),
+        }
+        with instance(
+            cfg,
+            template_id(cfg),
+            TTL,
+            Sandbox,
+            internet=True,
+            allowed_host=name + "." + host,
+        ) as box:
+            target = shlex.quote("/tmp/" + path.name)
+            box.commands.run(
+                f'curl -fsS "$DOWNLOAD" -o {target}',
+                envs={"DOWNLOAD": urls["DOWNLOAD"]},
+                timeout=300,
             )
-            require(got.stdout.strip() == digest.hexdigest(), "Digest mismatch")
-            print("digest matched")
+            box.commands.run(f"sha256sum < {target} > {target}.sha256", timeout=300)
+            box.commands.run(
+                f'curl -fsS -X PUT -T {target}.sha256 "$UPLOAD"',
+                envs={"UPLOAD": urls["UPLOAD"]},
+                timeout=300,
+            )
+        remote = public.get_object(result).read().decode().split()[0]
+        with path.open("rb") as stream:
+            local = hashlib.file_digest(stream, "sha256").hexdigest()
+        require(remote == local, "Result digest mismatch")
+        print("result verified", remote)
+    finally:
+        try:
+            public.delete_object(result)
         finally:
-            bucket.delete_object(key)
-            print("object deleted")
+            public.delete_object(source)
+        print("transfer objects deleted")
 
 
 if __name__ == "__main__":

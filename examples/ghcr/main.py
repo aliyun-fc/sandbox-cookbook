@@ -104,7 +104,7 @@ def run(cfg):
     template = api.create_template(request).body.template_id
     require(template, "No template ID")
     print("template", template, flush=True)
-    deadline = time.monotonic() + 1200
+    deadline = time.monotonic() + 900
     while time.monotonic() < deadline:
         state = api.get_template(
             template, models.GetTemplateRequest(team_id=team)
@@ -118,10 +118,21 @@ def run(cfg):
         time.sleep(10)
     else:
         raise Invalid("Build still pending. Inspect this template before retrying.")
-    with instance(cfg, template, 60) as box:
-        value = box.commands.run("uname -s", timeout=10).stdout.strip()
-        require(value == "Linux", "Template smoke test failed")
-        print(value)
+    with instance(cfg, template, 900) as box:
+        deadline = time.monotonic() + 90
+        while (remaining := deadline - time.monotonic()) > 0:
+            try:
+                result = box.commands.run("echo sandbox-ok", timeout=min(60, remaining))
+            except Exception:  # noqa: BLE001 - retry only the idempotent readiness probe
+                time.sleep(min(3, max(0, deadline - time.monotonic())))
+                continue
+            require(
+                result.exit_code == 0 and result.stdout.strip() == "sandbox-ok",
+                "Marker mismatch",
+            )
+            print(result.stdout.strip())
+            return
+        raise Invalid("Data plane unavailable after 90 seconds")
 
 
 if __name__ == "__main__":

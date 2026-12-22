@@ -1,57 +1,55 @@
-"""windows-notepad"""
-
 import base64
-import re
+import json
 
-from runtime import HERE, Sandbox, artifact, connection, instance, main, require
+from runtime import Sandbox, connection, instance, main, need, require
 
-TTL = 300
-PROGRAM = r"""$ErrorActionPreference = 'Stop'
+INFO = r"""
 Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName System.Drawing
-$r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-if ($r.Width -le 0 -or $r.Height -le 0) { throw 'no display' }
-$file = 'C:\Users\Public\demo.txt'
-Set-Content -Path $file -Value 'sandbox desktop' -Encoding UTF8
-$p = Start-Process notepad.exe -ArgumentList $file -PassThru
-if (!$p.WaitForInputIdle(10000)) { throw 'window timeout' }
-if ((Get-Content $file -Raw).Trim() -ne 'sandbox desktop') { throw 'text mismatch' }
-$image = New-Object Drawing.Bitmap($r.Width, $r.Height)
-$g = [Drawing.Graphics]::FromImage($image)
-try {
-  $g.CopyFromScreen($r.Location, [Drawing.Point]::Empty, $r.Size)
-  $image.Save('C:\Users\Public\demo.png', [Drawing.Imaging.ImageFormat]::Png)
-} finally { $g.Dispose(); $image.Dispose(); $p.CloseMainWindow() | Out-Null }
-Write-Output ("{0}x{1}" -f $r.Width,$r.Height)"""
+$bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+@{user=[Security.Principal.WindowsIdentity]::GetCurrent().Name
+  session=(Get-Process -Id $PID).SessionId
+  x=$bounds.X; y=$bounds.Y; width=$bounds.Width
+  height=$bounds.Height} | ConvertTo-Json -Compress
+"""
 
 
-def template_id(cfg):
-    return cfg.get("WINDOWS_TEMPLATE", "")
+def powershell(script):
+    text = "$ErrorActionPreference='Stop'\n" + script
+    return (
+        "powershell.exe -NoProfile -NonInteractive -STA -EncodedCommand "
+        + base64.b64encode(text.encode("utf-16le")).decode()
+    )
+
+
+def desktop_info(box):
+    data = json.loads(box.commands.run(powershell(INFO), timeout=60).stdout)
+    require(
+        data["user"]
+        and data["session"] is not None
+        and min(data["width"], data["height"]) > 0,
+        "Missing Windows session",
+    )
+    print(data)
 
 
 def validate(cfg):
     connection(cfg)
-    require(template_id(cfg), "Set WINDOWS_TEMPLATE")
-    require(
-        not (HERE / "output/screen.png").exists(), "Move the previous screenshot first"
-    )
+    need(cfg, "WINDOWS_TEMPLATE")
 
 
 def check():
-    require(0 < TTL <= 600, "Invalid lifetime")
+    require("EncodedCommand" in powershell(INFO), "PowerShell encoding")
 
 
 def run(cfg):
-    with instance(cfg, template_id(cfg), TTL, Sandbox, internet=False) as box:
-        encoded = base64.b64encode(PROGRAM.encode("utf-16le")).decode()
-        size = box.commands.run(
-            "powershell.exe -NoProfile -STA -EncodedCommand " + encoded, timeout=60
-        ).stdout.strip()
-        require(re.fullmatch(r"[1-9]\d*x[1-9]\d*", size), "Screen query failed")
-        print(size)
-        png = bytes(box.files.read(r"C:\Users\Public\demo.png", format="bytes"))
-        require(png.startswith(b"\x89PNG\r\n\x1a\n"), "Invalid screenshot")
-        artifact("screen.png", png)
+    with instance(
+        cfg, cfg["WINDOWS_TEMPLATE"], 600, Sandbox, request_timeout=1200
+    ) as box:
+        desktop_info(box)
+        if cfg.get("PAUSE_FOR_BROWSER") == "1":
+            input(
+                "Open this Windows Base session in the console. Press Enter to release. "
+            )
 
 
 if __name__ == "__main__":

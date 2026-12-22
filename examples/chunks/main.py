@@ -1,13 +1,14 @@
 """chunks"""
 
 import hashlib
-import io
+import shlex
+import uuid
 from pathlib import Path
 
-from runtime import Sandbox, connection, instance, main, require
+from runtime import Sandbox, connection, instance, main, need, require
 
-TTL = 240
-CHUNK = 1024 * 1024
+TTL = 600
+CHUNK = 25 * 1024 * 1024
 
 
 def template_id(cfg):
@@ -17,8 +18,8 @@ def template_id(cfg):
 def validate(cfg):
     connection(cfg)
     require(template_id(cfg), "Set BASE_TEMPLATE")
-    if cfg.get("LOCAL_FILE"):
-        require(Path(cfg["LOCAL_FILE"]).is_file(), "Check LOCAL_FILE")
+    need(cfg, "LOCAL_FILE")
+    require(Path(cfg["LOCAL_FILE"]).expanduser().is_file(), "Check LOCAL_FILE")
 
 
 def check():
@@ -26,28 +27,34 @@ def check():
 
 
 def run(cfg):
-    with instance(cfg, template_id(cfg), TTL, Sandbox, internet=False) as box:
+    path = Path(cfg["LOCAL_FILE"]).expanduser()
+    folder = "/tmp/upload-" + uuid.uuid4().hex
+    target = "/tmp/" + path.name
+    with instance(cfg, template_id(cfg), TTL, Sandbox) as box:
+        box.files.make_dir(folder)
         digest = hashlib.sha256()
-        box.files.make_dir("/tmp/chunks")
-        n = 0
-        with (
-            Path(cfg["LOCAL_FILE"]).open("rb")
-            if cfg.get("LOCAL_FILE")
-            else io.BytesIO(b"a" * (2 * CHUNK + 1))
-        ) as source:
-            while block := source.read(CHUNK):
-                digest.update(block)
+        count = 0
+        with path.open("rb") as stream:
+            while block := stream.read(CHUNK):
                 box.files.write(
-                    f"/tmp/chunks/part{n:09d}", block, use_octet_stream=True
+                    f"{folder}/chunk_{count:06d}",
+                    block,
+                    use_octet_stream=True,
+                    request_timeout=300,
                 )
-                n += 1
-        if n:
-            box.commands.run("cat /tmp/chunks/part* > /tmp/merged", timeout=45)
+                digest.update(block)
+                count += 1
+        quoted = shlex.quote(target)
+        if count:
+            box.commands.run(f"cat {folder}/chunk_* > {quoted}", timeout=300)
         else:
-            box.commands.run("touch /tmp/merged", timeout=10)
-        remote = box.commands.run("sha256sum /tmp/merged", timeout=45).stdout.split()[0]
+            box.files.write(target, b"")
+        remote = box.commands.run(f"sha256sum < {quoted}", timeout=300).stdout.split()[
+            0
+        ]
         require(remote == digest.hexdigest(), "Digest mismatch")
-        print("chunks", n, "digest matched")
+        box.commands.run(f"rm -rf -- {folder}", timeout=30)
+        print("uploaded", target, "chunks", count, "sha256", remote)
 
 
 if __name__ == "__main__":

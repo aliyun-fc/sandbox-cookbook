@@ -1,15 +1,15 @@
-"""swe"""
+"""Run the documented SWE-bench task with mini-SWE-agent's E2B backend."""
 
-import difflib
+import json
+import os
 import re
 import shlex
+from collections import Counter
+from contextlib import contextmanager
+from pathlib import Path
 
-import httpx
-from runtime import HERE, Sandbox, artifact, connection, instance, main, need, require
-
-TTL = 150
-ORIGINAL = "def add(a, b):\n    return a - b\n"
-
+import yaml
+from runtime import HERE, connection, main, need, require
 
 DEFAULT_MODEL = "qwen3.6-flash"
 
@@ -38,86 +38,190 @@ def validate_bailian(cfg):
     model_id(cfg)
 
 
-def chat(cfg, messages, **options):
-    response = httpx.post(
-        f"https://{bailian_host(cfg)}/compatible-mode/v1/chat/completions",
-        headers={"Authorization": "Bearer " + cfg["DASHSCOPE_API_KEY"]},
-        json={
-            "model": options.pop("model", model_id(cfg)),
-            "messages": messages,
-            "enable_thinking": False,
-            **options,
-        },
-        timeout=60,
-        follow_redirects=False,
+def instance_data(cfg):
+    data = json.loads(
+        Path(cfg.get("INSTANCE_FILE", HERE / "instance.json")).expanduser().read_text()
     )
-    response.raise_for_status()
-    return response.json()["choices"][0]["message"]
+    require(
+        len(data) == 1 and data[0]["instance_id"] == "getmoto__moto-7365",
+        "Use the documented instance",
+    )
+    record = data[0]
+    need(record, "problem_statement", "patch", "test_patch", "base_commit")
+    require(
+        re.fullmatch("7f6c9cb1[0-9a-f]{32}", record["base_commit"]),
+        "Incomplete or different base commit",
+    )
+    for group in ("FAIL_TO_PASS", "PASS_TO_PASS"):
+        names = record[group]
+        if isinstance(names, str):
+            names = json.loads(names)
+        require(
+            isinstance(names, list) and names and all("::" in n for n in names),
+            "Invalid test metadata",
+        )
+        record[group] = names
+    return record
 
 
-def template_id(cfg):
-    return cfg.get("BASE_TEMPLATE", "code-interpreter-v1")
+def settings(cfg):
+    conn = connection(cfg)
+    require(
+        conn["domain"] == "cn-shanghai.sandbox.aliyuncs.com",
+        "Use Shanghai for the documented image",
+    )
+    os.environ.update(
+        E2B_API_KEY=conn["api_key"],
+        E2B_DOMAIN=conn["domain"],
+        E2B_API_URL=conn["api_url"],
+        MSWEA_SILENT_STARTUP="1",
+        MSWEA_GLOBAL_CONFIG_DIR=str(HERE / "output" / "mswea"),
+        LITELLM_LOCAL_MODEL_COST_MAP="True",
+    )
+    from minisweagent.config import builtin_config_dir
+    from minisweagent.utils.serialize import recursive_merge
+
+    defaults = yaml.safe_load(
+        (builtin_config_dir / "benchmarks/swebench.yaml").read_text()
+    )
+    local = yaml.safe_load((HERE / "demo.yaml").read_text())
+    merged = recursive_merge(defaults, local)
+    merged["model"]["model_name"] = "openai/" + model_id(cfg)
+    merged["model"]["model_kwargs"]["api_base"] = (
+        f"https://{bailian_host(cfg)}/compatible-mode/v1"
+    )
+    return merged
 
 
 def validate(cfg):
     connection(cfg)
-    require(template_id(cfg), "Set BASE_TEMPLATE")
-    require(not (HERE / "output/fix.patch").exists(), "Move old patch first")
+    require(cfg.get("USE_MODEL", "0") in ("0", "1"), "USE_MODEL must be 0 or 1")
     if cfg.get("USE_MODEL") == "1":
         validate_bailian(cfg)
+        require(
+            not any((HERE / n).exists() for n in ("out.patch", "traj.json")),
+            "Archive earlier patch and trajectory",
+        )
+    instance_data(cfg)
+    settings(cfg)
+
+
+@contextmanager
+def fresh(opts, timeout):
+    from minisweagent.environments import get_environment
+
+    env = get_environment(dict(opts["environment"], timeout=timeout))
+    try:
+        print("template", env.template, "sandbox", env.sandbox.sandbox_id, flush=True)
+        yield env
+    finally:
+        env.cleanup()
+
+
+def solve(cfg, record, opts):
+    from minisweagent.agents.default import DefaultAgent
+    from minisweagent.models.litellm_model import LitellmModel
+
+    os.environ["OPENAI_API_KEY"] = cfg["DASHSCOPE_API_KEY"]
+    with fresh(opts, 120) as env:
+        agent = DefaultAgent(
+            LitellmModel(**opts["model"]),
+            env,
+            **dict(opts["agent"], output_path=HERE / "traj.json"),
+        )
+        answer = agent.run(record["problem_statement"])
+        patch = answer.get("submission") or ""
+        with (HERE / "out.patch").open("x") as f:
+            f.write(patch)
+        print(
+            answer.get("exit_status"),
+            "calls",
+            agent.n_calls,
+            "patch bytes",
+            len(patch.encode()),
+        )
+        return patch
+
+
+def score(record, report):
+    passed = Counter(re.findall(r"^PASSED (.+?)(?: - .*)?$", report, re.MULTILINE))
+    totals = {}
+    resolved = True
+    for group in ("FAIL_TO_PASS", "PASS_TO_PASS"):
+        names = record[group]
+        count = 0
+        for test in names:
+            key = test.strip().strip("'\"")
+            if passed[key]:
+                count += 1
+                passed[key] -= 1
+        totals[group] = f"{count}/{len(names)}"
+        resolved &= bool(names) and count == len(names)
+    return {"resolved": resolved, **totals}
+
+
+def grade(record, patch, opts):
+    require(patch.strip(), "Empty submission")
+    base = record["base_commit"]
+    tests = set(re.findall(r"^\+\+\+ b/(.+)$", record["test_patch"], re.MULTILINE))
+    require(tests, "No test patch targets")
+    files = tests | {
+        name.split("::")[0]
+        for group in ("FAIL_TO_PASS", "PASS_TO_PASS")
+        for name in record[group]
+    }
+    require(
+        all(re.fullmatch(r"tests/[\w/.-]+\.py", f) and ".." not in f for f in files),
+        "Unexpected test path",
+    )
+    with fresh(opts, 1800) as env:
+
+        def execute(cmd, timeout=300):
+            res = env.execute({"command": cmd}, timeout=timeout)
+            require(res["returncode"] == 0, "Grading infrastructure or patch failure")
+            return res["output"]
+
+        execute(
+            f'git reset --hard {base} && git clean -fd && test "$(git rev-parse HEAD)" = {base}'
+        )
+        env.sandbox.files.write("/tmp/model.patch", patch)
+        execute("git apply /tmp/model.patch || patch --batch -p1 -i /tmp/model.patch")
+        execute("git checkout HEAD -- " + shlex.join(sorted(tests)))
+        env.sandbox.files.write("/tmp/test.patch", record["test_patch"])
+        execute("git apply /tmp/test.patch")
+        cmd = "python -m pytest -rA -q --no-header " + shlex.join(sorted(files))
+        execute(cmd + " > /tmp/res.log 2>&1; rc=$?; test $rc -le 1", 1800)
+        report = env.sandbox.files.read("/tmp/res.log")
+        require(
+            re.search("^(PASSED|FAILED|ERROR) ", report, re.MULTILINE),
+            "Incomplete pytest report",
+        )
+        result = score(record, report)
+        print(json.dumps(result))
+        return result["resolved"]
 
 
 def check():
-    require(0 < TTL <= 600, "Invalid lifetime")
+    sample = {"FAIL_TO_PASS": ["a::one"], "PASS_TO_PASS": ["a::two"]}
+    require(
+        score(sample, "PASSED a::one\nPASSED a::two")["resolved"],
+        "Grader positive control",
+    )
+    require(
+        not score(sample, "PASSED a::one\nFAILED a::two")["resolved"],
+        "Regression was ignored",
+    )
 
 
 def run(cfg):
-    with instance(cfg, template_id(cfg), TTL, Sandbox, internet=False) as box:
-        box.files.write("/tmp/calc.py", ORIGINAL)
-        red = box.commands.run(
-            "cd /tmp && python3 -I -c \"exec(open('calc.py').read()); print(add(3,2))\"",
-            timeout=10,
-        )
-        require(red.stdout.strip() == "1", "Unexpected starting point")
-        print("red")
-        fixed = "def add(a, b):\n    return a + b\n"
-        if cfg.get("USE_MODEL") == "1":
-            response = chat(
-                cfg,
-                [
-                    {
-                        "role": "user",
-                        "content": f"Fix this function: {ORIGINAL} add(3,2) returned 1 instead of 5. Return raw Python only.",
-                    }
-                ],
-            )
-            fixed = (
-                response["content"]
-                .strip()
-                .removeprefix("```python")
-                .removesuffix("```")
-                .strip()
-                + "\n"
-            )
-            require(len(fixed) < 2048, "Patch too long")
-        diff = "".join(
-            difflib.unified_diff(
-                ORIGINAL.splitlines(True),
-                fixed.splitlines(True),
-                "a/calc.py",
-                "b/calc.py",
-            )
-        )
-        require(diff, "Empty patch")
-        box.files.write("/tmp/calc.py", fixed)
-        for a, b in [(2, 5), (-4, 3), (0, 0)]:
-            test = f"exec(open('/tmp/calc.py').read()); print(add({a},{b}))"
-            value = box.commands.run(
-                "python3 -I -c " + shlex.quote(test), timeout=5
-            ).stdout
-            require(value.strip() == str(a + b), "Grader rejected patch")
-        artifact("fix.patch", diff.encode())
-        print("3 tests passed")
+    record = instance_data(cfg)
+    opts = settings(cfg)
+    require(grade(record, record["patch"], opts), "Gold control failed")
+    if cfg.get("USE_MODEL") == "1":
+        patch = solve(cfg, record, opts)
+        require(grade(record, patch, opts), "Model patch did not resolve issue")
+    else:
+        print("Gold only, Agent not run")
 
 
 if __name__ == "__main__":

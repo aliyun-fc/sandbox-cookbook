@@ -31,6 +31,21 @@ def structure():
     check(len(projects) == 45, "Review domestic service coverage for new examples")
     index = (ROOT / "README.md").read_text("utf-8")
     report = (ROOT / "ACCEPTANCE.md").read_text("utf-8")
+    audit = (ROOT / "TUTORIALS.md").read_text("utf-8")
+    tutorial_ids = set(re.findall(r"\(examples/([^/]+)/README.md\)", audit))
+    check(len(tutorial_ids) == 14, "Expected fourteen tutorial projects")
+    for line in audit.splitlines():
+        if not line.startswith("| ["):
+            continue
+        source = re.search(
+            r"\((https://help.aliyun.com/zh/agent-sandbox/[^)]+)\)", line
+        )
+        check(source and source[1] in index, "Missing official tutorial")
+        for example in re.findall(r"\(examples/([^/]+)/README.md\)", line):
+            check(
+                source[1] in (EXAMPLES / example / "README.md").read_text(),
+                "Wrong tutorial URL: " + example,
+            )
     for page in [*ROOT.glob("*.md"), *EXAMPLES.glob("*/README.md")]:
         body = page.read_text("utf-8")
         for href in re.findall(r"\]\(([^)]+)\)", body):
@@ -57,7 +72,7 @@ def structure():
             ):
                 continue
             content = file.read_text("utf-8")
-            if path.name not in GITHUB_PROJECTS:
+            if path.name not in GITHUB_PROJECTS | {"swe", "claude"}:
                 check(
                     "ghcr.io" not in content and "github.com" not in content,
                     f"Unexpected GitHub dependency in {file}",
@@ -131,7 +146,28 @@ def bailian_checks(recipe, name, runtime, config):
         cfg["BAILIAN_WORKSPACE_ID"] = workspace
         recipe.validate_bailian(cfg)
         check(recipe.bailian_host(cfg) == host, "Wrong Bailian endpoint")
-        if hasattr(recipe, "chat"):
+        if name in {"claude", "skill"}:
+            auth = recipe.provider(cfg)
+            check(
+                auth["ANTHROPIC_BASE_URL"] == f"https://{host}/apps/anthropic"
+                and auth["ANTHROPIC_AUTH_TOKEN"] == cfg["DASHSCOPE_API_KEY"],
+                "Claude transport",
+            )
+        elif name == "openclaw":
+            with patch.object(recipe, "instance") as manager:
+                manager.return_value.__enter__.side_effect = StopIteration
+                try:
+                    recipe.run(cfg)
+                except StopIteration:
+                    pass
+                check(
+                    manager.call_args.kwargs["envs"]["ANTHROPIC_BASE_URL"]
+                    == f"https://{host}/apps/anthropic",
+                    "OpenClaw transport",
+                )
+        elif name == "swe":
+            check(recipe.model_id(cfg).startswith("qwen"), "SWE model")
+        elif hasattr(recipe, "chat"):
             with patch.object(recipe.httpx, "post") as post:
                 recipe.chat(cfg, [{"role": "user", "content": "offline"}])
                 check(
@@ -162,64 +198,291 @@ def bailian_checks(recipe, name, runtime, config):
                     cfg["DASHSCOPE_API_KEY"] not in call.args[0],
                     "Credential in command",
                 )
-                if name == "claude":
-                    check(
-                        env["ANTHROPIC_BASE_URL"] == f"https://{host}/apps/anthropic",
-                        "Messages URL",
-                    )
-                    check(
-                        env["ANTHROPIC_AUTH_TOKEN"] == cfg["DASHSCOPE_API_KEY"],
-                        "Claude auth",
-                    )
-                else:
-                    body = box.files.write.call_args.args[1]
-                    check(f"https://{host}/compatible-mode/v1" in body, "CLI URL")
-                    check(cfg["DASHSCOPE_API_KEY"] not in body, "Credential persisted")
-                    check(
-                        env["DASHSCOPE_API_KEY"] == cfg["DASHSCOPE_API_KEY"], "CLI auth"
-                    )
-                    if name == "codex":
-                        import tomllib
+                import tomllib
 
-                        provider = tomllib.loads(body)["model_providers"]["bailian"]
-                        check(provider["wire_api"] == "responses", "Codex transport")
-                    else:
-                        import json
+                body = box.files.write.call_args.args[1]
+                check(f"https://{host}/compatible-mode/v1" in body, "CLI URL")
+                check(
+                    cfg["DASHSCOPE_API_KEY"] not in body
+                    and env["DASHSCOPE_API_KEY"] == cfg["DASHSCOPE_API_KEY"],
+                    "CLI credential",
+                )
+                provider = tomllib.loads(body)["model_providers"]["bailian"]
+                check(provider["wire_api"] == "responses", "Codex transport")
 
-                        provider = json.loads(body)["models"]["providers"]["bailian"]
-                        check(
-                            provider["api"] == "openai-completions",
-                            "OpenClaw transport",
-                        )
+
+def tutorial_checks(name, recipe, runtime, config):
+    if name == "metrics":
+        plans = recipe.queries(
+            {
+                "SANDBOX_TEAM_ID": "demo",
+                "TEMPLATE_ID": "app",
+                "SANDBOX_ID": "test",
+                "SNAPSHOT_ID": "snapshot",
+            }
+        )
+        check(
+            len(plans) == 13 and plans["count"].group_by == ["templateID", "state"],
+            "Metric groups",
+        )
+        check(
+            plans["instance"].sandbox_id == "test" and plans["account"].team_id is None,
+            "Metric scope",
+        )
+        check(
+            plans["hour"].granularity == "Hour"
+            and plans["qos"].granularity == "Day"
+            and plans["snapshot"].snapshot_id == "snapshot",
+            "Usage dimensions",
+        )
+        from datetime import datetime
+
+        for key, request in plans.items():
+            payload = request.to_map()
+            if key in ("account", "count"):
+                check(
+                    "startTime" not in payload and "endTime" not in payload,
+                    "Instant values",
+                )
+                continue
+            minutes = (
+                datetime.fromisoformat(payload["endTime"])
+                - datetime.fromisoformat(payload["startTime"])
+            ).total_seconds() / 60
+            expected = (
+                30
+                if "metricNames" in payload
+                else {"hour": 120, "qos": 2880}.get(key, 1440)
+            )
+            check(minutes == expected, "Time range for " + key)
+    elif name == "actions":
+        try:
+            recipe.verify({"region": "invalid"}, "cn-hongkong")
+        except runtime.Invalid:
+            pass
+        else:
+            raise AssertionError("Accepted another region's landing result")
+    elif name == "claude":
+
+        def invoke(command, **kwargs):
+            if "--output-format json" in command:
+                return Mock(stdout='notice\n{"result":"ok","session_id":"session-a"}')
+            if "--output-format stream-json" in command:
+                event = '{"type":"result","is_error":false}\n'
+                kwargs["on_stdout"](event[:10])
+                kwargs["on_stdout"](event[10:])
+                return Mock(stdout=event)
+            if "/echo-marker" in command:
+                return Mock(stdout="CLAUDE_FILE_LOADED")
+            return Mock(stdout="ok")
+
+        with (
+            patch.object(recipe, "instance") as session,
+            patch.object(recipe, "artifact") as artifact,
+        ):
+            box = session.return_value.__enter__.return_value
+            box.commands.run.side_effect = invoke
+            recipe.run(
+                dict(
+                    config,
+                    CLAUDE_TEMPLATE="fixture",
+                    GITHUB_REPOSITORY="example/demo",
+                    GITHUB_TOKEN="read-only",
+                    DASHSCOPE_API_KEY="offline",
+                    HTTP_MCP_HOST="example.aliyuncs.com",
+                )
+            )
+            check(box.git.clone.call_args.kwargs["depth"] == 1, "Shallow clone")
+            calls = [call.args[0] for call in box.commands.run.call_args_list]
+            for part in (
+                "git diff HEAD",
+                "--resume session-a",
+                "--transport stdio",
+                "--transport http",
+                "/summarize-changes",
+                "/api-conventions",
+            ):
+                check(any(part in cmd for cmd in calls), "Missing Claude stage " + part)
+            check(
+                all("read-only" not in cmd for cmd in calls), "Token exposed to Agent"
+            )
+            artifact.assert_called_once_with("changes.patch", b"ok")
+    elif name == "openclaw":
+
+        def dispatch(cmd, **opts):
+            if "ss -ltn" in cmd:
+                return Mock(stdout="free" if "echo free" in cmd else "ready")
+            if "skills list" in cmd:
+                return Mock(stdout="summarize-changes echo-marker")
+            if "/echo-marker" in cmd:
+                return Mock(stdout="OPENCLAW_FILE_LOADED")
+            return Mock(stdout="4", pid=12)
+
+        with patch.object(recipe, "instance") as session:
+            box = session.return_value.__enter__.return_value
+            box.get_host.return_value = "example.invalid"
+            box.commands.run.side_effect = dispatch
+            recipe.run(
+                dict(config, OPENCLAW_TEMPLATE="fixture", DASHSCOPE_API_KEY="offline")
+            )
+            calls = [c.args[0] for c in box.commands.run.call_args_list]
+            check(
+                sum("exec openclaw gateway" in c for c in calls) == 2
+                and box.commands.kill.call_count == 2,
+                "Gateway restart",
+            )
+            check(
+                "onboard" in calls[0]
+                and "--custom-compatibility anthropic" in calls[0],
+                "Provider setup",
+            )
+            check(len(box.files.write_files.call_args.args[0]) == 2, "Multi-file skill")
+    elif name == "traffic":
+        for first in (100, 70, 30):
+            plan = recipe.routes(first, 100 - first)["http"]
+            weights = plan["services"]["split"]["weighted"]["services"]
+            check(
+                [e["weight"] for e in weights] == [first, 100 - first],
+                "Wrong traffic weights",
+            )
+    elif name == "swe":
+        import yaml
+
+        opts = yaml.safe_load((runtime.HERE / "demo.yaml").read_text())
+        env = opts["environment"]
+        check(
+            env["cwd"] == "/testbed"
+            and env["require_existing_cwd"]
+            and env["environment_class"] == "e2b"
+            and "getmoto_s_moto-7365" in env["image"],
+            "SWE image",
+        )
+        with (
+            patch.object(recipe, "instance_data") as data,
+            patch.object(recipe, "settings"),
+            patch.object(recipe, "grade", side_effect=[True, True]) as grader,
+            patch.object(recipe, "solve", return_value="submission"),
+        ):
+            data.return_value = {"patch": "gold"}
+            recipe.run({"USE_MODEL": "1"})
+            check(
+                [c.args[1] for c in grader.call_args_list] == ["gold", "submission"],
+                "Gold then model",
+            )
+        with (
+            patch.object(recipe, "instance_data", return_value={"patch": "gold"}),
+            patch.object(recipe, "settings"),
+            patch.object(recipe, "grade", return_value=False),
+            patch.object(recipe, "solve") as solve,
+        ):
+            try:
+                recipe.run({"USE_MODEL": "1"})
+            except runtime.Invalid:
+                pass
+            solve.assert_not_called()
+    elif name == "skill":
+        files = recipe.entries()
+        check(
+            len(files) >= 4
+            and all(
+                any(f["path"].startswith(mount + "/") for f in files)
+                for mount in recipe.MOUNTS
+            ),
+            "Skill discovery roots",
+        )
+    elif name == "chunks":
+        import hashlib
+        import io
+
+        check(recipe.CHUNK == 25 * 1024 * 1024, "Expected documented chunk size")
+        for payload in (b"", b"abcdefghij"):
+            with (
+                patch.object(recipe, "instance") as manager,
+                patch.object(Path, "open", return_value=io.BytesIO(payload)),
+                patch.object(recipe, "CHUNK", 4),
+            ):
+                box = manager.return_value.__enter__.return_value
+                box.commands.run.return_value.stdout = hashlib.sha256(
+                    payload
+                ).hexdigest()
+                recipe.run({"LOCAL_FILE": "demo.bin"})
+                writes = box.files.write.call_args_list
+                check(b"".join(c.args[1] for c in writes) == payload, "Chunk order")
+                check(len(writes) == (3 if payload else 1), "Chunk count")
+                if payload:
+                    check(writes[0].kwargs["request_timeout"] == 300, "Chunk timeout")
+    elif name == "oss":
+        import hashlib
+        import io
+
+        with (
+            patch.object(recipe, "instance") as manager,
+            patch.object(recipe.oss2, "Bucket") as bucket,
+            patch.object(recipe.oss2, "resumable_upload") as upload,
+            patch.object(Path, "open", return_value=io.BytesIO(b"data")),
+        ):
+            public, internal = Mock(), Mock()
+            bucket.side_effect = [public, internal]
+            public.object_exists.return_value = False
+            public.get_object.return_value.read.return_value = (
+                hashlib.sha256(b"data").hexdigest().encode()
+            )
+            recipe.run(
+                dict(
+                    config,
+                    ALIBABA_CLOUD_ACCESS_KEY_ID="dummy",
+                    ALIBABA_CLOUD_ACCESS_KEY_SECRET="dummy",
+                    ALIBABA_CLOUD_SECURITY_TOKEN="dummy",
+                    LOCAL_FILE="demo.bin",
+                    OSS_BUCKET="demo",
+                    TRANSFER_ID="sample",
+                )
+            )
+            check(upload.call_args.kwargs["num_threads"] == 4, "Upload concurrency")
+            check(
+                [c.args[0] for c in internal.sign_url.call_args_list] == ["GET", "PUT"],
+                "OSS directions",
+            )
+            check(
+                "-internal." in bucket.call_args.args[1]
+                and public.delete_object.call_count == 2,
+                "Internal endpoint and cleanup",
+            )
+            check(
+                manager.return_value.__enter__.return_value.commands.run.call_count
+                == 3,
+                "Remote processing",
+            )
+    elif name == "windows-screen":
+        module(runtime.HERE / "build.py").check()
+        with (
+            patch.object(recipe, "instance") as session,
+            patch.object(recipe, "artifact") as artifact,
+        ):
+            box = session.return_value.__enter__.return_value
+            box.commands.run.return_value.stdout = (
+                '{"user":"fixture","session":1,"width":1024,"height":768}'
+            )
+            box.files.read.side_effect = [
+                recipe.EXPECTED.encode("utf-8-sig"),
+                b"\x89PNG\r\n\x1a\n",
+            ]
+            recipe.run(dict(config, WINDOWS_TEMPLATE="fixture"))
+            check(
+                box.files.write.call_args.args[1]
+                != recipe.EXPECTED.encode("utf-8-sig"),
+                "Notepad must perform the edit",
+            )
+            artifact.assert_called_once()
+        check(
+            "GetForegroundWindow" in recipe.PASTE
+            and "SendWait" in recipe.PASTE
+            and "Clipboard" in recipe.PASTE,
+            "Foreground input required",
+        )
 
 
 def integration(projects):
-    import yaml
-
-    workflow = yaml.safe_load((EXAMPLES / "actions/publish.yml").read_text("utf-8"))
-    check(set(workflow["on"]) == {"workflow_dispatch"}, "Manual releases only")
-    check(
-        workflow["permissions"] == {"contents": "read", "packages": "write"},
-        "Unexpected workflow permissions",
-    )
-    job = workflow["jobs"]["build"]
-    check(job["environment"] == "sandbox-release", "Missing release environment")
-    steps = [step for step in job["steps"] if "run" in step]
-    prepare, preflight, publish, smoke = steps
-    check(
-        "ghcr.io/" in prepare["run"]
-        and "--preflight" in preflight["run"]
-        and "docker push" in publish["run"]
-        and "--password-stdin" in publish["run"]
-        and "--run" in smoke["run"],
-        "Unexpected publish sequence",
-    )
-    check(
-        publish["env"]["GH_TOKEN"] == "${{ secrets.GITHUB_TOKEN }}"
-        and smoke["env"]["GHCR_PASSWORD"] == "${{ secrets.GHCR_PASSWORD }}"
-        and preflight["env"] == smoke["env"],
-        "Keep push and pull credentials separate",
-    )
     model_count = 0
     runtime = module(EXAMPLES / "lifecycle/runtime.py")
 
@@ -277,7 +540,8 @@ def integration(projects):
         if hasattr(recipe, "validate_bailian"):
             bailian_checks(recipe, path.name, runtime, config)
             model_count += 1
-        if path.name in GITHUB_PROJECTS:
+        tutorial_checks(path.name, recipe, runtime, config)
+        if path.name == "ghcr":
             release = {
                 **config,
                 "SANDBOX_REGION": "cn-hongkong",
@@ -297,15 +561,11 @@ def integration(projects):
                 api.create_template.return_value.body.template_id = "test-template"
                 api.get_template.return_value.body.status.state = "ready"
                 box = instance.return_value.__enter__.return_value
-                command, result = (
-                    ("cat /etc/cookbook-release", "published")
-                    if path.name == "actions"
-                    else ("uname -s", "Linux")
-                )
-                box.commands.run.return_value.stdout = result
+                box.commands.run.return_value.stdout = "sandbox-ok"
+                box.commands.run.return_value.exit_code = 0
                 recipe.run(release)
-                instance.assert_called_once_with(release, "test-template", 60)
-                box.commands.run.assert_called_once_with(command, timeout=10)
+                instance.assert_called_once_with(release, "test-template", 900)
+                box.commands.run.assert_called_once_with("echo sandbox-ok", timeout=60)
             for image in (
                 "registry.invalid/demo/app:v1",
                 "ghcr.io.invalid/demo/app:v1",
@@ -352,7 +612,7 @@ def integration(projects):
                 patch.object(recipe, "execute", remote),
             ):
                 recipe.run({})
-    check(model_count == 15, "Review model coverage")
+    check(model_count == 16, "Review model coverage")
     print("SDK imports, configuration, cleanup and protocol checks OK")
 
 

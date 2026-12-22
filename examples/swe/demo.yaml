@@ -1,0 +1,15 @@
+environment:
+  environment_class: e2b
+  image: fc-e2b-registry.cn-shanghai.cr.aliyuncs.com/swebench/sweb.eval.x86_64:envd_v_0_0_41_getmoto_s_moto-7365-latest_202607231510
+  cwd: /testbed
+  require_existing_cwd: true
+  run_as_user: root
+  timeout: 120
+  memory_mb: 8192
+model:
+  model_kwargs:
+    temperature: 0.0
+  cost_tracking: ignore_errors
+agent:
+  step_limit: 250
+  wall_time_limit_seconds: 1800

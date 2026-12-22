@@ -35,13 +35,13 @@ last_updated: 2026-12-22
 | `scenarios/frameworks/feedback-analysis-tool` | [按标签汇总反馈文件](examples/feedback/README.md) | 保留工具逻辑，不要求安装原框架 |
 | `scenarios/frameworks/hermes-playbook` | [连接后从检查点继续执行](examples/checkpoint/README.md) | 复用检查点，未实现长期学习 |
 | `scenarios/frameworks/langchain-langgraph-tool` | [在同一个内核中分步分析](examples/session/README.md) | 保留工具逻辑，不要求安装原框架 |
-| `scenarios/frameworks/langgraph-plan-execute` | [修复一个缺陷并独立判分](examples/swe/README.md) | 用最小控制器展示分步修复，不依赖框架 |
+| `scenarios/frameworks/langgraph-plan-execute` | [用 mini-SWE-agent 修复并判分 moto 7365](examples/swe/README.md) | 使用官方 mini-SWE-agent 和真实题目 |
 | `scenarios/frameworks/muse-tools` | [把项目同步到临时工作区并执行测试](examples/workspace/README.md) | 保留工具逻辑，不要求安装原框架 |
 | `scenarios/frameworks/nextjs-session-code` | [在同一个内核中分步分析](examples/session/README.md) | 保留工具逻辑，不要求安装原框架 |
 | `scenarios/frameworks/openai-api-workbench` | [在隔离目录处理任务并防止重复消费](examples/worker/README.md) | 用本地控制器派发任务，不接外部工作台 |
 | `scenarios/frameworks/openai-api-webhook` | [在隔离目录处理任务并防止重复消费](examples/worker/README.md) | 演示重复投递，未部署公网回调 |
 | `scenarios/frameworks/openai-native-sdk` | [在隔离目录处理任务并防止重复消费](examples/worker/README.md) | 用命令和目录隔离任务，不依赖上游 Agent 绑定 |
-| `scenarios/frameworks/openenv-terminus` | [修复一个缺陷并独立判分](examples/swe/README.md) | 保留执行和判分，未模拟训练环境 API |
+| `scenarios/frameworks/openenv-terminus` | [用 mini-SWE-agent 修复并判分 moto 7365](examples/swe/README.md) | 保留执行和判分，未模拟训练环境 API |
 | `scenarios/frameworks/pi-self-extension` | [在同一个内核中分步分析](examples/session/README.md) | 保留同内核执行，不安装第三方扩展 |
 | `scenarios/frameworks/pi-project-extension` | [把项目同步到临时工作区并执行测试](examples/workspace/README.md) | 以文件同步替代插件安装 |
 | `scenarios/frameworks/pydantic-workspace` | [把项目同步到临时工作区并执行测试](examples/workspace/README.md) | 保留项目测试，去除框架依赖 |
@@ -52,11 +52,11 @@ last_updated: 2026-12-22
 | `scenarios/frameworks/vercel-sandbox-tool` | [执行命令并检查标准输出](examples/commands/README.md) | 保留工具逻辑，不要求安装原框架 |
 | `scenarios/frameworks/veris-vendor-twin` | [回放合成订单状态变更](examples/ledger/README.md) | 用合成订单替代真实第三方双生服务 |
 | `scenarios/environments/anchor-browser` | [用 Playwright 检查远程浏览器](examples/browser/README.md) | 改用阿里云浏览器模板，去除外部账号 |
-| `scenarios/environments/claude-code` | [Claude Code 生成并回读文件](examples/claude/README.md) | 仅执行一次非交互式调用并取回文件 |
+| `scenarios/environments/claude-code` | [用 Claude Code 修改 GitHub 仓库并验证 MCP 与 Skill](examples/claude/README.md) | 克隆 GitHub 仓库，完成编辑、会话、MCP 与 Skill 验证 |
 | `scenarios/environments/claude-desktop` | [迁移 Linux 桌面操作](examples/linux-desktop/README.md) | 保留桌面操作，不连接 OrangeHRM |
 | `scenarios/environments/managed-agents` | [在隔离目录处理任务并防止重复消费](examples/worker/README.md) | 演练本地派发，未接托管调度平台 |
 | `scenarios/environments/local-domain-proxy` | [让本地测试域名访问沙箱 HTTP 页面](examples/proxy/README.md) | 限制回环地址与 Host，令牌留在代理 |
-| `scenarios/environments/docker` | 移除 | 移除嵌套 Docker。官网通用模板未确认提供 daemon，镜像交付见 [GHCR](examples/ghcr/README.md) 与 [GitHub Actions](examples/actions/README.md) |
+| `scenarios/environments/docker` | 移除 | 移除嵌套 Docker。官网通用模板未确认提供 daemon，镜像交付见 [从 GHCR 私有镜像构建 Sandbox 模板](examples/ghcr/README.md) 与 [用 GitHub Actions 发布 Sandbox 模板](examples/actions/README.md) |
 | `scenarios/environments/notte-browser` | [用 Playwright 检查远程浏览器](examples/browser/README.md) | 统一用 CDP 读取和操作页面 |
 | `scenarios/environments/codex-cli` | [用 Codex CLI 执行一次任务](examples/codex/README.md) | 改用命令级密钥与只读模式 |
 | `scenarios/environments/opencode-workspace` | [把项目同步到临时工作区并执行测试](examples/workspace/README.md) | 保留工作区同步，去除第三方启动器 |

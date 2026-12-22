@@ -2,23 +2,23 @@
 last_updated: 2026-12-22
 ---
 
-# 按块传输并校验文件
+# 按 25 MiB 分块直传并校验文件
 
-怎样在单次请求有限制时传送较大文件？默认生成 2 MiB 加 1 字节的样本。每次读取 1 MiB，按固定宽度编号上传，用 cat 顺序拼接，最后比较两端的 SHA-256。
+当单次 HTTP 请求可能超过 32 MiB 限制且不使用 OSS 时，把文件按固定上限传给同一个沙箱，再按顺序合并。
+
+本工程对应[阿里云实践教程的方案二](https://help.aliyun.com/zh/agent-sandbox/upload-large-files-to-fc-agent-sandbox)。以下步骤可以在单独复制的目录内执行。
 
 ## 做完后怎样判断成功
 
-默认出现 chunks 3 和 digest matched。空文件也能通过，换成本地路径时先检查实例磁盘至少能放两份数据。
+输出目标路径、分块数和一致的 SHA-256。空文件为 0 块，26 MiB 为 2 块，合并成功后删除临时分块。
 
 ## 第一步 · 准备运行环境
 
-在阿里云控制台开通 Agent Sandbox 极速版，选择支持该能力的地域和 Team。在同一 Team 下准备有效的沙箱 API Key，确认你的身份有权使用目标模板。打开[模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)，优先将 Base Runtime 复制到该 Team，等状态为 ready 后把模板 ID 填入 BASE_TEMPLATE。未填写时使用官网内置的 code-interpreter-v1 执行相同命令。可在 LOCAL_FILE 填授权上传的本机文件绝对路径。传输会产生网络流量，先从默认小样本开始。
-
-实际运行创建一个最长 240 秒的计费实例，关闭互联网出站，业务端口要求流量令牌。
+准备可读本地文件和含 cat、sha256sum 的 Linux 模板，预留约两倍输入大小的可用磁盘。计划一个 600 秒实例，确保带宽能覆盖传输和校验。
 
 ## 第二步 · 安装本例依赖
 
-准备 Python 3.11 或 3.12。在 Cookbook 根目录执行以下命令。单独取得子目录时，从该目录开始并跳过第一行。所有代码和依赖声明都在本目录中。
+使用 Python 3.11 或 3.12。从 Cookbook 根目录开始执行。已在独立子目录时跳过第一行。保留隐藏文件。
 
 ```bash
 cd examples/chunks
@@ -28,32 +28,31 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-Windows PowerShell 用 `.venv\Scripts\Activate.ps1` 激活。默认命令只检查导入和本地条件，应看到 `OFFLINE OK`。这一步不会创建资源。
+Windows PowerShell 可用 `.venv\Scripts\Activate.ps1` 激活。默认命令只检查本地入口，输出 `OFFLINE OK`。它不会发起线上请求。
 
-## 第三步 · 配置地域与凭证
+## 第三步 · 配置本机与凭证
 
-已有公共配置可以直接复用。首次独立运行时，复制 `.env.example` 为同目录 `.env`，将需要的字段填在等号右侧。只在本机保存，避免提交或截图。优先级从高到低为进程环境、本例 .env、仓库根 .env、代码默认值。空字段跳过。
+复制 `.env.example` 为同目录 `.env`。按进程环境、本例 .env、Cookbook 根 .env、默认值的顺序读取，空值跳过。不要提交凭证或将凭证放进截图。
 
-填写 SANDBOX_REGION 和 E2B_API_KEY。以杭州为例，地域为 cn-hangzhou，自动绑定 E2B_API_URL 到 https://api.cn-hangzhou.sandbox.aliyuncs.com，E2B_DOMAIN 到 cn-hangzhou.sandbox.aliyuncs.com。若手工设置，两者须匹配同一地域。切换地域时一起更新或移除旧值。
+在极速版控制台选定目标地域和 Team，准备同一 Team 的有效沙箱 API Key。填写 `SANDBOX_REGION` 和 `E2B_API_KEY`。程序按[官方接入规范](https://help.aliyun.com/zh/agent-sandbox/e2b-sdk-integration-parameter-description)生成 `https://api.<region>.sandbox.aliyuncs.com` 和 `<region>.sandbox.aliyuncs.com`。如有手动配置的 E2B_API_URL 或 E2B_DOMAIN，切换地域时需要同步更新或移除旧值。
 
-可在本例 .env 中设置以下字段。请按第一步准备所需参数，凭证留在本机。
-
-```dotenv
-LOCAL_FILE=
-```
+填写 LOCAL_FILE 为本地绝对路径，可选 BASE_TEMPLATE，默认 code-interpreter-v1。若需跨边界样本，在本目录执行 `python -c "from pathlib import Path; Path('output').mkdir(exist_ok=True); open('output/26MiB.bin','xb').truncate(26*1024*1024)"`，填入对应路径。
 
 ## 第四步 · 执行和核对
 
-1. 执行 `python main.py --preflight`，看到 `CONFIG OK` 说明本地配置符合格式，服务端权限仍需实际请求确认。
-2. 执行 `python main.py --run`。从 main.py 的 run 函数观察以下过程。
-   - 先观察 chunk 计数，再比较摘要。
-   - 默认样本会拆成两个完整分块和一个尾字节。
-   - 远端用定宽编号保持字典序。
-   - 单个上传请求含协议开销，本例把每块控制在 1 MiB，远低于官方 32 MiB 限制。
-3. 对照前面的成功标准检查输出。检查终端的 Created、Releasing、Released 和最终 PASS。只有业务检查和实例释放都成功才会出现 PASS。
+先做本地配置预检。出现 `CONFIG OK` 后再执行第二行。这会使用计费资源。
+
+```bash
+python main.py --preflight
+python main.py --run
+```
+
+1. 流式读取输入，每次不超过 25 MiB，更新本地摘要。每次调用 files.write 使用 use_octet_stream=True，单请求超时 300 秒。
+2. 分块写入单次随机目录，文件名带六位连续编号。传完按序 cat 合并到 /tmp 下同名文件。空文件直接写零字节。
+3. 在远端计算 SHA-256 并与本机值比对，匹配后才删除分块。本例只验证上传。要反向下载较大产物，按同篇教程的 OSS 回传流程处理。
 
 ## 第五步 · 清理和排错
 
-runtime.py 在 finally 中终止本次实例。如发生进程强退、创建请求超时或没有看到 Released，请到对应地域和 Team 的沙箱列表按创建时间和本次 ID 核实，必要时只终止本次实例，再考虑重跑。若出现鉴权问题，先检查凭证有效期、地域和 Team 归属。程序避免输出请求体和原始异常，请在控制台查看本次操作记录。
+客户端在异常时也会请求终止实例。传输中断后本例从头开始。分块不是 OSS 分片，不自带断点续传。若接近磁盘上限，改用同地域私有 OSS。
 
-参考[阿里云官方教程](https://help.aliyun.com/zh/agent-sandbox/upload-large-files-to-fc-agent-sandbox)、[SDK 接入参数](https://help.aliyun.com/zh/agent-sandbox/e2b-sdk-integration-parameter-description)和[兼容范围](https://help.aliyun.com/zh/agent-sandbox/e2b-compatibility-explanation)。本例只覆盖文中列出的验证步骤。
+程序在退出时请求释放本次创建的实例。确认出现 `Released` 和最终 `PASS`。若进程被中断或释放未确认，到对应地域和 Team 按实例 ID 核对，避免遗留计费实例。

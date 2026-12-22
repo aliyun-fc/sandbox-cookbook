@@ -4,11 +4,11 @@ last_updated: 2026-12-22
 
 # 从 GHCR 私有镜像构建 Sandbox 模板
 
-已有放在 GitHub Container Registry（GHCR）的私有镜像，怎样交给沙箱构建服务？本例用只读凭证提交带标签的镜像，等待模板就绪后在短时实例中执行 `uname -s`。源码可以继续放在 GitHub 私有仓库，程序只读取镜像，不会检出源码或推送新版本。
+已有放在 GitHub Container Registry（GHCR）的私有镜像，怎样交给沙箱构建服务？本例用只读凭证提交带标签的镜像，等待模板就绪后在短时实例中执行 `echo sandbox-ok`。源码可以继续放在 GitHub 私有仓库，程序只读取镜像，不会检出源码或推送新版本。
 
 ## 做完后怎样判断成功
 
-输出 template 和新 ID，状态达到 ready，运行 Linux 命令成功。记下 ID 以便复用或清理。
+输出 template 和新 ID，状态达到 ready，在最长 90 秒的数据面等待期内输出 sandbox-ok。记下 ID 以便复用或清理。
 
 ## 第一步 · 准备运行环境
 
@@ -17,7 +17,7 @@ last_updated: 2026-12-22
 3. 在 GitHub 的 Packages 页面确认目标镜像、版本和访问权限。准备符合[镜像要求](https://help.aliyun.com/zh/agent-sandbox/build-a-template-using-a-custom-image)的 linux/amd64 Ubuntu 或 Debian 镜像，保留 systemd、openssh-server、sudo、chrony、fuse3、iptables、shell 和 uname。记录完整镜像路径和固定版本标签。
 4. 为目标包准备有读取权限的 GitHub 账号和仅授予 `read:packages` 的 [personal access token (classic)](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)。组织启用 SSO 时还需完成授权。代码仓库和包可以有不同的权限，单独检查包的可见性和读权限。
 
-每次实际运行会创建并保留一个新模板，模板就绪后启动一个超时为 60 秒的验证实例。构建、存储、预热及实例可能计费。
+每次实际运行会创建并保留一个新模板，模板就绪后启动一个超时为 900 秒的验证实例。构建、存储、预热及实例可能计费。
 
 ## 第二步 · 安装本例依赖
 
@@ -45,8 +45,8 @@ Windows PowerShell 用 `.venv\Scripts\Activate.ps1` 激活。默认命令只检�
 ## 第四步 · 执行和核对
 
 1. 运行 `python main.py --preflight` 确认变量齐全、镜像名和接入点格式正确。此步不验证网络连通性。
-2. 运行 `python main.py --run`，记录返回的模板 ID。在沙箱控制台查看构建状态，最长轮询 20 分钟。
-3. 等待 ready 后检查程序打印的 Linux、Released 和 PASS。模板会保留，验证实例会自动释放。
+2. 运行 `python main.py --run`，记录返回的模板 ID。在沙箱控制台查看构建状态，最长轮询 15 分钟。
+3. 等待 ready 后检查程序打印的 sandbox-ok、Released 和 PASS。模板会保留，验证实例会自动释放。
 
 ## 第五步 · 清理和排错
 

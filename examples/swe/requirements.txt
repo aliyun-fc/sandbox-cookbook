@@ -1,4 +1,5 @@
 --index-url https://mirrors.aliyun.com/pypi/simple/
 python-dotenv==1.2.4
 e2b==2.51.0
-httpx==0.29.0
+PyYAML==6.0.5
+mini-swe-agent[e2b] @ git+https://github.com/aliyun-fc/mini-swe-agent@v2.4.6-fc.1

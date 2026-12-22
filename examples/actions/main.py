@@ -1,127 +1,87 @@
-"""actions"""
+"""Verify the official fce2b-template-builder checkout and release artifact."""
 
-import re
-import time
-import uuid
+import json
+from pathlib import Path
 
-from alibabacloud_sandbox20260820 import models
-from alibabacloud_sandbox20260820.client import Client
-from alibabacloud_tea_openapi.models import Config
-from runtime import Invalid, connection, instance, main, need, region, require
+from runtime import main, need, require
 
-
-def client(cfg):
-    site = region(cfg)
-    return Client(
-        Config(
-            access_key_id=cfg["ALIBABA_CLOUD_ACCESS_KEY_ID"],
-            access_key_secret=cfg["ALIBABA_CLOUD_ACCESS_KEY_SECRET"],
-            security_token=cfg.get("ALIBABA_CLOUD_SECURITY_TOKEN"),
-            region_id=site,
-            endpoint=f"sandbox.{site}.aliyuncs.com",
-            connect_timeout=10000,
-            read_timeout=30000,
-        )
-    )
-
-
-def build_request(cfg):
-    sandbox = models.CreateTemplateSandboxConfig(
-        generation=2,
-        image=cfg["SOURCE_IMAGE"],
-        registry_config=models.CreateTemplateRegistryConfig(
-            auth_config=models.CreateTemplateRegistryAuthConfig(
-                user_name=cfg["GHCR_USERNAME"],
-                password=cfg["GHCR_PASSWORD"],
-            ),
-        ),
-    )
-
-    return models.CreateTemplateRequest(
-        body=models.CreateTemplateInput(
-            name="cookbook-" + uuid.uuid4().hex[:12],
-            team_id=cfg["SANDBOX_TEAM_ID"],
-            runtime_config=models.CreateTemplateRuntimeConfig(
-                cpu=2, memory_size=2048, disk_size=15360, sandbox_config=sandbox
-            ),
-        )
-    )
+WORKFLOW = ".github/workflows/fce2b-landing.yml"
+MARKER = "fce2b-ghcr-ok 1,234,567"
 
 
 def validate(cfg):
+    need(cfg, "BUILDER_DIR", "FCE2B_REGION")
+    repo = Path(cfg["BUILDER_DIR"]).expanduser()
+    for file in (
+        "Dockerfile",
+        "landing/run.py",
+        "landing/regions.json",
+        WORKFLOW,
+        ".github/workflows/tag-image-release.yml",
+    ):
+        require((repo / file).is_file(), "Missing upstream file: " + file)
+    regions = json.loads((repo / "landing/regions.json").read_text())
+    require(cfg["FCE2B_REGION"] in regions, "Region absent from landing/regions.json")
+    workflow = (repo / WORKFLOW).read_text()
+    for setting in (
+        "FCE2B_REGION",
+        "FCE2B_API_KEY",
+        "GHCR_TOKEN",
+        "workflow_dispatch",
+        "master",
+        "landing-result",
+    ):
+        require(setting in workflow, "Check official workflow: " + setting)
+
+
+def verify(data, region):
+    require(data.get("region") == region, "Wrong release region")
     need(
-        cfg,
-        "ALIBABA_CLOUD_ACCESS_KEY_ID",
-        "ALIBABA_CLOUD_ACCESS_KEY_SECRET",
-        "SANDBOX_TEAM_ID",
+        data,
+        "template_id",
+        "build_id",
+        "sandbox_id",
+        "commit",
+        "source_image",
+        "final_image",
     )
-    region(cfg)
-    connection(cfg)
-    need(cfg, "SOURCE_IMAGE", "GHCR_USERNAME", "GHCR_PASSWORD")
-    check_image(cfg["SOURCE_IMAGE"])
-
-
-def check_image(image):
+    for key in ("source_image", "final_image"):
+        require(
+            data[key].startswith("ghcr.io/") and data["commit"][:12] in data[key],
+            "Image does not match commit",
+        )
     require(
-        re.fullmatch(
-            r"ghcr\.io/[a-z0-9][a-z0-9-]*/"
-            r"(?:[a-z0-9]+(?:[._-]+[a-z0-9]+)*/)*"
-            r"[a-z0-9]+(?:[._-]+[a-z0-9]+)*:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}",
-            image,
-        ),
-        "Use ghcr.io/owner/image:tag with a lowercase path and explicit tag",
+        MARKER in data.get("smoke_test_stdout", ""), "Dependency verification failed"
     )
 
 
 def check():
-    cfg = {
-        "SANDBOX_TEAM_ID": "test",
-        "SOURCE_IMAGE": "ghcr.io/example/app:v1",
-        "GHCR_USERNAME": "example",
-        "GHCR_PASSWORD": "offline",
-    }
-    check_image(cfg["SOURCE_IMAGE"])
-    request = build_request(cfg)
-    request.validate()
-    sandbox = request.body.runtime_config.sandbox_config
-    registry = sandbox.registry_config
-    require(
-        registry.auth_config.user_name == cfg["GHCR_USERNAME"]
-        and registry.auth_config.password == cfg["GHCR_PASSWORD"]
-        and registry.network_config is None,
-        "Expected GHCR authentication",
-    )
-    require(
-        sandbox.generation == 2 and sandbox.image == cfg["SOURCE_IMAGE"],
-        "Expected generation 2 and the requested image",
+    verify(
+        dict.fromkeys(
+            ("template_id", "build_id", "sandbox_id", "commit", "region"), "example"
+        )
+        | {
+            "source_image": "ghcr.io/demo/app:source-sha-example",
+            "final_image": "ghcr.io/demo/app:sha-example",
+            "smoke_test_stdout": MARKER,
+        },
+        "example",
     )
 
 
 def run(cfg):
-    api = client(cfg)
-    team = cfg["SANDBOX_TEAM_ID"]
-    request = build_request(cfg)
-    template = api.create_template(request).body.template_id
-    require(template, "No template ID")
-    print("template", template, flush=True)
-    deadline = time.monotonic() + 1200
-    while time.monotonic() < deadline:
-        state = api.get_template(
-            template, models.GetTemplateRequest(team_id=team)
-        ).body.status.state
-        print(state, flush=True)
-        if state == "ready":
-            break
-        require(
-            state not in ("error", "failed", "updateFailed"), "Template build failed"
-        )
-        time.sleep(10)
-    else:
-        raise Invalid("Build still pending. Inspect this template before retrying.")
-    with instance(cfg, template, 60) as box:
-        value = box.commands.run("cat /etc/cookbook-release", timeout=10).stdout.strip()
-        require(value == "published", "Template smoke test failed")
-        print(value)
+    need(cfg, "LANDING_JSON")
+    data = json.loads(Path(cfg["LANDING_JSON"]).expanduser().read_text())
+    verify(data, cfg["FCE2B_REGION"])
+    print(
+        "template",
+        data["template_id"],
+        "build",
+        data["build_id"],
+        "sandbox",
+        data["sandbox_id"],
+    )
+    print(MARKER)
 
 
 if __name__ == "__main__":

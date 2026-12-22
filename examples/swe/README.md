@@ -2,23 +2,23 @@
 last_updated: 2026-12-22
 ---
 
-# 修复一个缺陷并独立判分
+# 用 mini-SWE-agent 修复并判分 moto 7365
 
-怎样把软件修复和判分分开，避免直接采信 Agent 的成功声明？本机控制器提交一个会失败的求和函数，观察失败结果。选择内置修复或向模型请求一份新函数，生成统一补丁，再在独立 Python 子进程中用未提供给模型的样本评分。
+对真实 DynamoDB 小数加法问题执行标准补丁自检、Agent 修复、独立判分。使用官方 mini-SWE-agent 的 e2b 环境和 SWE-bench 提交协议。
+
+本工程对应[阿里云实践教程](https://help.aliyun.com/zh/agent-sandbox/building-the-swe-agent)。以下步骤可以在单独复制的目录内执行。
 
 ## 做完后怎样判断成功
 
-先出现 red，接着输出通过的测试数和 output/fix.patch。查看补丁，确认只改了 calc.py。
+标准补丁和待测补丁各得到 resolved 为 true，两组用例分别 1/1。模型模式还要有 out.patch 和 traj.json。仅出现 Gold only 只代表判分器自检。
 
 ## 第一步 · 准备运行环境
 
-在阿里云控制台开通 Agent Sandbox 极速版，选择支持该能力的地域和 Team。在同一 Team 下准备有效的沙箱 API Key，确认你的身份有权使用目标模板。打开[模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)，优先将 Base Runtime 复制到该 Team，等状态为 ready 后把模板 ID 填入 BASE_TEMPLATE。未填写时使用官网内置的 code-interpreter-v1 执行相同命令。需要 python3。默认以固定补丁演练，不调用模型。需要真实模型修复时设 USE_MODEL=1，并填写下文百炼参数。
-
-实际运行创建一个最长 150 秒的计费实例，关闭互联网出站，业务端口要求流量令牌。模型模式发送合成缺陷和失败信息并产生一次推理费用。生成代码只在无私有挂载的沙箱中执行。本地保存差异文件，复跑前移走旧补丁。
+使用上海地域，准备 Git、Python 3.11 或 3.12、可访问 GitHub 的网络、目标镜像构建权限和 8192 MiB 内存配额。安装指定的 [mini-SWE-agent v2.4.6-fc.1](https://github.com/aliyun-fc/mini-swe-agent/tree/v2.4.6-fc.1)。首次会构建持久模板，后续按镜像和规格复用。
 
 ## 第二步 · 安装本例依赖
 
-准备 Python 3.11 或 3.12。在 Cookbook 根目录执行以下命令。单独取得子目录时，从该目录开始并跳过第一行。所有代码和依赖声明都在本目录中。
+使用 Python 3.11 或 3.12。从 Cookbook 根目录开始执行。已在独立子目录时跳过第一行。保留隐藏文件。
 
 ```bash
 cd examples/swe
@@ -28,35 +28,33 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-Windows PowerShell 用 `.venv\Scripts\Activate.ps1` 激活。默认命令只检查导入和本地条件，应看到 `OFFLINE OK`。这一步不会创建资源。
+Windows PowerShell 可用 `.venv\Scripts\Activate.ps1` 激活。默认命令只检查本地入口，输出 `OFFLINE OK`。它不会发起线上请求。
 
-## 第三步 · 配置地域与凭证
+## 第三步 · 配置本机与凭证
 
-已有公共配置可以直接复用。首次独立运行时，复制 `.env.example` 为同目录 `.env`，将需要的字段填在等号右侧。只在本机保存，避免提交或截图。优先级从高到低为进程环境、本例 .env、仓库根 .env、代码默认值。空字段跳过。
+复制 `.env.example` 为同目录 `.env`。按进程环境、本例 .env、Cookbook 根 .env、默认值的顺序读取，空值跳过。不要提交凭证或将凭证放进截图。
 
-填写 SANDBOX_REGION 和 E2B_API_KEY。以杭州为例，地域为 cn-hangzhou，自动绑定 E2B_API_URL 到 https://api.cn-hangzhou.sandbox.aliyuncs.com，E2B_DOMAIN 到 cn-hangzhou.sandbox.aliyuncs.com。若手工设置，两者须匹配同一地域。切换地域时一起更新或移除旧值。
+在极速版控制台选定上海地域和 Team，准备同一 Team 的有效沙箱 API Key。填写 `SANDBOX_REGION` 和 `E2B_API_KEY`。程序按[官方接入规范](https://help.aliyun.com/zh/agent-sandbox/e2b-sdk-integration-parameter-description)生成 `https://api.<region>.sandbox.aliyuncs.com` 和 `<region>.sandbox.aliyuncs.com`。如有手动配置的 E2B_API_URL 或 E2B_DOMAIN，切换地域时需要同步更新或移除旧值。
 
-在[百炼控制台获取华北 2（北京）按量付费 API Key](https://help.aliyun.com/zh/model-studio/get-api-key)，填入 `DASHSCOPE_API_KEY`。推荐同时填写同一业务空间的 `BAILIAN_WORKSPACE_ID`，只填 ID。留空使用北京公共接入点，若当前账号或模型需要专属域名，请补填 ID。默认模型为 [qwen3.6-flash](https://help.aliyun.com/zh/model-studio/qwen3-6-flash)，可通过 BAILIAN_MODEL 切换同地域已授权的千问模型。沙箱与百炼密钥分别配置。
-
-```dotenv
-USE_MODEL=0
-DASHSCOPE_API_KEY=
-BAILIAN_WORKSPACE_ID=
-BAILIAN_MODEL=
-```
+设 SANDBOX_REGION=cn-shanghai。先执行 `python prepare.py`。脚本从 [moto Issue 7349](https://github.com/getmoto/moto/issues/7349) 取问题，从 [PR 7365](https://github.com/getmoto/moto/pull/7365) 取校验过摘要的 diff，分离业务补丁和测试补丁，生成 task.md 和单题 instance.json。也可将 INSTANCE_FILE 指向已有的完整单题 JSON 数组。不要复制原文中的省略号。默认 USE_MODEL=0，完整验收设 USE_MODEL=1 并填写北京百炼 DASHSCOPE_API_KEY。
 
 ## 第四步 · 执行和核对
 
-1. 执行 `python main.py --preflight`，看到 `CONFIG OK` 说明本地配置符合格式，服务端权限仍需实际请求确认。
-2. 执行 `python main.py --run`。从 main.py 的 run 函数观察以下过程。
-   - 从 ORIGINAL 开始检查减法为何无法通过加法测试。
-   - 第一次执行只展示一组失败输入，之后控制器接收新源码并在本机形成 unified diff。
-   - 独立子进程还会测试负数和零。
-   - 固定补丁模式方便排除模型随机性的影响。
-3. 对照前面的成功标准检查输出。检查终端的 Created、Releasing、Released 和最终 PASS。只有业务检查和实例释放都成功才会出现 PASS。
+执行 `python main.py --preflight`。确认看到 CONFIG OK 后，可按原文逐步运行。每一行都创建独立的计费实例，只有上一步成功才继续。第二行会请求百炼，请预先配置模型凭证。
+
+```bash
+python grade.py --gold
+python run.py
+python grade.py --patch out.patch
+```
+
+也可选择组合入口 `python main.py --run`。USE_MODEL=0 只做第一步，USE_MODEL=1 顺序完成以上三步。两种入口任选其一，避免重复计费。单独执行 run.py 时用 task.md 读取问题，并核对与 instance.json 一致。
+
+1. 阅读 demo.yaml。官方 swebench.yaml 提供工具和交卷协议，本地覆盖上海题目镜像、/testbed、目录强校验、root、120 秒命令限制、8192 MiB、250 步和 1800 秒上限。模型调用走百炼兼容接口。
+2. 首先在全新实例上执行标准补丁自检。重置并核对完整基线提交，应用补丁，恢复测试文件并应用 test_patch，跑完整 pytest 文件。从完整报告核对 FAIL_TO_PASS 和 PASS_TO_PASS。未完成判分或自检失败即停止。
+3. 完整模式还会创建第二个实例。DefaultAgent 读取问题正文，运行命令、编辑、提交。回收后保存补丁和轨迹，第三个实例重新判分。仅想验收完整流程时，直接设 USE_MODEL=1，无需单独重复自检。
+4. 可选批量模式按原文下载官方清单，把 swegym-images.tsv 和配套 instances.json 放在本目录。运行 `python batch.py`，查表补齐 image_name 并过滤缺失项。检查 dataset/train.jsonl 后运行 `python batch.py --run --workers 1`。它调用 mini-extra swebench 并输出 results/preds.json。原文用 6 个并发，此处默认 1。批量预测与评分分开，不能用预测数量充当得分。
 
 ## 第五步 · 清理和排错
 
-runtime.py 在 finally 中终止本次实例。如发生进程强退、创建请求超时或没有看到 Released，请到对应地域和 Team 的沙箱列表按创建时间和本次 ID 核实，必要时只终止本次实例，再考虑重跑。若判分失败，请检查模型是否返回了 Markdown 围栏。这是最小判分示例，评分进程与修复共用实例，不用于对抗性评测或报告 SWE-bench 分数。若出现鉴权问题，先检查凭证有效期、地域和 Team 归属。程序避免输出请求体和原始异常，请在控制台查看本次操作记录。
-
-参考[阿里云官方教程](https://help.aliyun.com/zh/agent-sandbox/building-the-swe-agent)、[SDK 接入参数](https://help.aliyun.com/zh/agent-sandbox/e2b-sdk-integration-parameter-description)和[兼容范围](https://help.aliyun.com/zh/agent-sandbox/e2b-compatibility-explanation)。本例只覆盖文中列出的验证步骤。
+模型可能失败或产生较大费用。标准自检使用一个沙箱，完整模式顺序使用三个。环境清理由 mini-SWE-agent 完成，另查控制台核实。保留的模板按需清理。单题镜像与基线、测试名必须配套。模型请求会发送问题及命令输出。轨迹含源码和指令，勿提交。重跑前归档 out.patch、traj.json。批量时先检查题库和测试框架是否匹配，不套用单题评分。mini-SWE-agent 首次启动若发现同名错误模板，可能执行修复或重建，请使用专属评测 Team。

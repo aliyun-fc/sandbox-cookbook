@@ -4,24 +4,21 @@ last_updated: 2026-12-22
 
 # 用 GitHub Actions 发布 Sandbox 模板
 
-在现有 GitHub 私有仓库里手动发布一次沙箱模板。工作流检出所选分支，从 GHCR 的基础镜像生成带验证文件的新镜像，推送到当前仓库对应的 GHCR 包，再调用阿里云 SDK 建模板并启动实例。验证文件能帮助你确认新镜像确实进入了模板。
+从阿里云的模板仓库生成自己的 GitHub 仓库，交给原版 Actions 构建、推送、创建模板并验证依赖。此工程在本机检查模板工作区和真实 landing.json。
+
+本工程对应[阿里云实践教程](https://help.aliyun.com/zh/agent-sandbox/publish-a-sandbox-template-with-github-actions)。以下步骤可以在单独复制的目录内执行。
 
 ## 做完后怎样判断成功
 
-输出 template 和新 ID，状态达到 ready，读取到 published。记下 ID 以便复用或清理。
+在 Actions Summary 和 landing-result 中核对同一组模板、构建、实例、两张 GHCR 镜像及 fce2b-ghcr-ok 1,234,567。
 
 ## 第一步 · 准备运行环境
 
-1. 在阿里云控制台开通 Agent Sandbox 极速版，确认账号和目标地域已开通 MicroVM 运行时、允许自定义镜像且构建服务能访问 `ghcr.io`。官方教程使用中国香港（`cn-hongkong`），下文沿用该地域。内地地域请先确认支持范围和连通性，本机拉取成功不能证明云端也能访问。
-2. 选择 Team，准备同一地域和 Team 的沙箱 API Key。给管理身份授予 `sandbox:CreateTemplate`、`sandbox:GetTemplate` 及清理本次模板所需权限。
-3. 在 GitHub 的 Packages 页面确认基础镜像、版本和访问权限。准备符合[镜像要求](https://help.aliyun.com/zh/agent-sandbox/build-a-template-using-a-custom-image)的 linux/amd64 Ubuntu 或 Debian 镜像，保留 systemd、openssh-server、sudo、chrony、fuse3、iptables、shell 和 cat。本例使用支持 Dockerfile heredoc 的 BuildKit，在基础镜像上添加 `/etc/cookbook-release`，不打包仓库源码和凭证。
-4. 为发布后的目标包准备有读取权限的 GitHub 账号和仅授予 `read:packages` 的 [personal access token (classic)](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)。组织启用 SSO 时还需完成授权。代码仓库和包可以有不同的权限，单独检查包的可见性和读权限。
-
-每次实际运行会创建并保留一个新模板，模板就绪后启动一个超时为 60 秒的验证实例。构建、存储、预热及实例可能计费。完整流水线还会使用 Actions 分钟数并在 GHCR 保留镜像版本。
+打开 [aliyun-fc/fce2b-template-builder](https://github.com/aliyun-fc/fce2b-template-builder)，点击 Use this template，再选择 Create a new repository。可保持私有。把创建的仓库克隆到本机独立目录，确认已启用 Actions。本文核对的[官方版本](https://github.com/aliyun-fc/fce2b-template-builder/tree/25e56dacc96d5d41ef14b1328f4d8681496cac37)包含两份工作流，发布动作在该仓库执行。
 
 ## 第二步 · 安装本例依赖
 
-准备 Python 3.11 或 3.12。在 Cookbook 根目录执行以下命令。单独取得子目录时，从该目录开始并跳过第一行。所有代码和依赖声明都在本目录中。
+使用 Python 3.11 或 3.12。从 Cookbook 根目录开始执行。已在独立子目录时跳过第一行。保留隐藏文件。
 
 ```bash
 cd examples/actions
@@ -31,37 +28,24 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-Windows PowerShell 用 `.venv\Scripts\Activate.ps1` 激活。默认命令只检查导入和本地条件，应看到 `OFFLINE OK`。这一步不会创建资源。
+Windows PowerShell 可用 `.venv\Scripts\Activate.ps1` 激活。默认命令只检查本地入口，输出 `OFFLINE OK`。它不会发起线上请求。
 
-## 第三步 · 配置地域与凭证
+## 第三步 · 配置本机与凭证
 
-已有公共配置可以直接复用。首次独立运行时，复制 `.env.example` 为同目录 `.env`，将需要的字段填在等号右侧。只在本机保存，避免提交或截图。优先级从高到低为进程环境、本例 .env、仓库根 .env、代码默认值。空字段跳过。
+复制 `.env.example` 为同目录 `.env`。按进程环境、本例 .env、Cookbook 根 .env、默认值的顺序读取，空值跳过。不要提交凭证或将凭证放进截图。
 
-- `SANDBOX_REGION` 填 `cn-hongkong`。程序自动使用 `https://api.cn-hongkong.sandbox.aliyuncs.com` 和 `cn-hongkong.sandbox.aliyuncs.com`。如果公共配置已指定其他地域的 E2B_API_URL 或 E2B_DOMAIN，请同步覆盖或移除。管理 SDK 使用 `sandbox.cn-hongkong.aliyuncs.com`。
-- `SANDBOX_TEAM_ID` 与 `E2B_API_KEY` 分别填写目标 Team ID 和沙箱 API Key。管理 SDK 另用 `ALIBABA_CLOUD_ACCESS_KEY_ID`、`ALIBABA_CLOUD_ACCESS_KEY_SECRET`，临时身份还要填写 `ALIBABA_CLOUD_SECURITY_TOKEN`。
-- `SOURCE_IMAGE` 填完整镜像名，例如 `ghcr.io/example/team-app:v1`。路径用小写，显式指定标签，不加协议头。本地验证需要已包含标记文件的镜像。工作流会自动生成该变量。
-- `GHCR_USERNAME` 填令牌所属的 GitHub 用户名，`GHCR_PASSWORD` 填第一步准备的只读令牌。SDK 会通过 CreateTemplate 请求将这两项传给阿里云构建服务。请勿打印请求体或打开含凭证的调试日志。
+1. 创建 classic PAT，授予 read:packages 和 write:packages，确保账号能读写目标私有包，组织开启 SSO 时完成授权。
+2. 在新仓库 Settings → Secrets and variables → Actions 添加两个 Secrets，分别为同地域沙箱 FCE2B_API_KEY 和包凭证 GHCR_TOKEN。添加变量 FCE2B_REGION，例如 cn-hongkong。核对 landing/regions.json，换地域需同时更换 Key。官方工作流会把 GHCR_TOKEN 传给云端构建服务，用于拉取源镜像并写回目标镜像。请使用专门的发布身份，不要把这两个 Secrets 复制到本机项目。
+3. 本机 .env 的 BUILDER_DIR 指向克隆目录，FCE2B_REGION 与仓库一致，LANDING_JSON 预填本机将要解压的 landing.json 的绝对路径。
 
 ## 第四步 · 执行和核对
 
-### 在 GitHub 私有仓库手动发布
-
-1. 保留 `examples/actions/` 目录，将其中的 `publish.yml` 复制为仓库根目录的 `.github/workflows/publish.yml`，提交到默认分支。若只将本例内容放在仓库根目录，把工作流的 `working-directory` 改为 `.`。无需更改仓库可见性。
-2. 在 Settings → Environments 中建立 `sandbox-release`，限制为可信发布分支。将 `SANDBOX_REGION` 和 `GHCR_BASE_IMAGE` 设为环境变量，后者填写第一步确认过的 GHCR 基础镜像完整地址（带标签）。
-3. 将 `GHCR_USERNAME`、`GHCR_PASSWORD`、`SANDBOX_TEAM_ID`、`E2B_API_KEY` 和第三步的两项 AccessKey 放入该环境的 Secrets。使用临时身份时再设置安全令牌，确保有效期覆盖构建。不要上传本地 .env。
-4. 允许该仓库的 Actions 读取基础镜像包并写入目标包。确认组织允许创建私有包，已有目标包需检查 Actions 访问权限及私有可见性。工作流仅在推送步骤使用 GitHub 自动签发的 `GITHUB_TOKEN` 登录 GHCR。阿里云拉取镜像使用单独的只读令牌。
-5. 在 Actions → Publish Sandbox template 中选择可信分支并点击 Run workflow。预检通过后将推送 `ghcr.io/<owner>/<repo>:run-<运行编号>-<尝试次数>`，路径自动转为小写。查看最后一步的模板 ID 和 `published`、`Released`、`PASS`。如已成功，无需再运行本地命令。
-
-### 有现成标记镜像时只验证模板构建
-
-1. 运行 `python main.py --preflight` 确认变量齐全、镜像名和接入点格式正确。此步不验证网络连通性。
-2. 运行 `python main.py --run`，记录返回的模板 ID。在沙箱控制台查看构建状态，最长轮询 20 分钟。
-3. 等待 ready 后检查程序打印的 published、Released 和 PASS。模板会保留，验证实例会自动释放。
+1. 在本机执行 `python main.py --preflight` 检查工作流、地区表、Dockerfile 和入口。只检查文件，不读取远程 Secrets。
+2. 在新仓库保留原版 humanize 依赖及冒烟命令，维护根 Dockerfile，确保可构建 linux/amd64。向 master 提交 Dockerfile、依赖或 landing 目录的修改，或在 Actions → Build fce2b template 选择 Run workflow。两种方式任选一种。
+3. 查看 Actions 中的推送、模板构建和验证实例日志。在 Summary 核对 Template ID、Build ID、Sandbox ID、镜像和验证结果。
+4. 下载 Artifacts → landing-result 并解压。运行 `python main.py --run` 核验地区、提交与镜像标签、ID 和依赖输出。修改过原版冒烟测试时需同步调整本机验收条件。
+5. 更新时重复发布取得新模板 ID。回滚直接使用旧 ID。推送 v 开头的版本标签触发的是独立的镜像发布流程，不能拿它替代模板验收。
 
 ## 第五步 · 清理和排错
 
-遇到 401 或 403 时，先根据失败步骤区分 Actions 的包写权限和阿里云拉取用的只读权限，再核对包访问权限、令牌有效期及 SSO 授权。拉取超时时先检查构建地域能否访问 GHCR。测试专用令牌在不再需要时撤销。
-
-runtime.py 在 finally 中终止本次实例。如发生进程强退、创建请求超时或没有看到 Released，请到对应地域和 Team 的沙箱列表按创建时间和本次 ID 核实，必要时只终止本次实例，再考虑重跑。构建超时后先在控制台按 ID 检查状态，重复提交会产生新模板。用完终止验证实例，删除本次新模板及不再需要的发布版本，保留基础镜像。若出现鉴权问题，先检查凭证有效期、地域和 Team 归属。程序避免输出请求体和原始异常，请在控制台查看本次操作记录。
-
-参考[阿里云官方教程](https://help.aliyun.com/zh/agent-sandbox/publish-a-sandbox-template-with-github-actions)、[SDK 接入参数](https://help.aliyun.com/zh/agent-sandbox/e2b-sdk-integration-parameter-description)和[兼容范围](https://help.aliyun.com/zh/agent-sandbox/e2b-compatibility-explanation)。本例只覆盖文中列出的验证步骤。
+Actions、GHCR 存储和阿里云模板可能计费。确认验证沙箱已终止，保留需要回滚的模板和镜像，清理临时版本与令牌。401 或 403 先检查包权限和 SSO。首次未触发时检查分支、文件路径和工作流启用状态。

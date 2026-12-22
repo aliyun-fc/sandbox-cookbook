@@ -2,25 +2,23 @@
 last_updated: 2026-12-22
 ---
 
-# 在沙箱里调用 OpenClaw 本地 Agent
+# 部署 OpenClaw Gateway 并验证 CLI 与 Skill
 
-怎样把一次非交互式模型任务放进临时沙箱，并从本地判断是否成功？配置 main Agent 的模型，执行一次 --local 调用，无需暴露 Gateway 或开放浏览器控制。
+在同一实例中完成百炼注册、Gateway 启动与重启、CLI 推理、浏览器配对和三种 Skill 加载。
+
+本工程对应[阿里云实践教程](https://help.aliyun.com/zh/agent-sandbox/openclaw-custom-image)。以下步骤可以在单独复制的目录内执行。
 
 ## 做完后怎样判断成功
 
-输出 marker verified。脚本只检查约定标记，不打印完整模型回复。
+CLI 的算术题返回 4，Gateway 两次就绪。核对变更摘要、接口约定和最后从附属文件读取的 OPENCLAW_FILE_LOADED。浏览器配对单独核对。
 
 ## 第一步 · 准备运行环境
 
-在阿里云控制台开通 Agent Sandbox 极速版，选择支持该能力的地域和 Team。在同一 Team 下准备有效的沙箱 API Key，确认你的身份有权使用目标模板。使用已预装 OpenClaw 的可信 Linux 模板，将 ready 模板 ID 填入 OPENCLAW_TEMPLATE。模板中不得预置其他提供方的登录凭证或自动运行的插件。
-
-使用百炼 Chat Completions 兼容接口，模型提供方名称为 bailian。程序写入本次任务专用的配置文件，密钥字段只含环境变量引用。请使用已初始化 main 的模板，确认客户端支持 OPENCLAW_CONFIG_PATH 和 openai-completions。参考[百炼接入说明](https://help.aliyun.com/zh/model-studio/regions)。
-
-实际运行创建一个最长 240 秒的计费实例，为百炼域名设置 IPv4 出站允许清单，业务端口要求流量令牌。运行一次客户端任务，可能发起多次百炼调用，产生推理和出网费用。百炼密钥会作为命令环境变量进入沙箱，勿复用生产密钥。
+按[官方 OpenClaw 教程](https://help.aliyun.com/zh/agent-sandbox/openclaw-custom-image)的前置模板链接构建并准备 ready 模板。需要 openclaw、ss 和 Bash，使用可信、无挂载的普通用户环境。onboard 会在实例内写入配置，最长存活 3600 秒。
 
 ## 第二步 · 安装本例依赖
 
-准备 Python 3.11 或 3.12。在 Cookbook 根目录执行以下命令。单独取得子目录时，从该目录开始并跳过第一行。所有代码和依赖声明都在本目录中。
+使用 Python 3.11 或 3.12。从 Cookbook 根目录开始执行。已在独立子目录时跳过第一行。保留隐藏文件和 my-skills 子目录。
 
 ```bash
 cd examples/openclaw
@@ -30,36 +28,32 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-Windows PowerShell 用 `.venv\Scripts\Activate.ps1` 激活。默认命令只检查导入和本地条件，应看到 `OFFLINE OK`。这一步不会创建资源。
+Windows PowerShell 可用 `.venv\Scripts\Activate.ps1` 激活。默认命令只检查本地入口，输出 `OFFLINE OK`。它不会发起线上请求。
 
-## 第三步 · 配置地域与凭证
+## 第三步 · 配置本机与凭证
 
-已有公共配置可以直接复用。首次独立运行时，复制 `.env.example` 为同目录 `.env`，将需要的字段填在等号右侧。只在本机保存，避免提交或截图。优先级从高到低为进程环境、本例 .env、仓库根 .env、代码默认值。空字段跳过。
+复制 `.env.example` 为同目录 `.env`。按进程环境、本例 .env、Cookbook 根 .env、默认值的顺序读取，空值跳过。不要提交凭证或将凭证放进截图。
 
-填写 SANDBOX_REGION 和 E2B_API_KEY。以杭州为例，地域为 cn-hangzhou，自动绑定 E2B_API_URL 到 https://api.cn-hangzhou.sandbox.aliyuncs.com，E2B_DOMAIN 到 cn-hangzhou.sandbox.aliyuncs.com。若手工设置，两者须匹配同一地域。切换地域时一起更新或移除旧值。
+在极速版控制台选定目标地域和 Team，准备同一 Team 的有效沙箱 API Key。填写 `SANDBOX_REGION` 和 `E2B_API_KEY`。程序按[官方接入规范](https://help.aliyun.com/zh/agent-sandbox/e2b-sdk-integration-parameter-description)生成 `https://api.<region>.sandbox.aliyuncs.com` 和 `<region>.sandbox.aliyuncs.com`。如有手动配置的 E2B_API_URL 或 E2B_DOMAIN，切换地域时需要同步更新或移除旧值。
 
-在[百炼控制台获取华北 2（北京）按量付费 API Key](https://help.aliyun.com/zh/model-studio/get-api-key)，填入 `DASHSCOPE_API_KEY`。推荐同时填写同一业务空间的 `BAILIAN_WORKSPACE_ID`，只填 ID。留空使用北京公共接入点，若当前账号或模型需要专属域名，请补填 ID。默认模型为 [qwen3.6-flash](https://help.aliyun.com/zh/model-studio/qwen3-6-flash)，可通过 BAILIAN_MODEL 切换同地域已授权的千问模型。沙箱与百炼密钥分别配置。
-
-```dotenv
-DASHSCOPE_API_KEY=
-BAILIAN_WORKSPACE_ID=
-BAILIAN_MODEL=
-```
+填 OPENCLAW_TEMPLATE、DASHSCOPE_API_KEY，推荐填写 BAILIAN_WORKSPACE_ID。默认使用教程中的 qwen3.8-max，可用 BAILIAN_MODEL 覆盖。若复现浏览器步骤，先在同账号同地域为 Sandbox 绑定自定义域名、配置 DNS 和 HTTPS 证书。CONTROL_DOMAIN 只填已确认归自己管理并已绑定的域名。程序将使用该域名和 https://api. 加域名访问 SDK，切勿填第三方域名。留空则使用标准端点并跳过浏览器配对。
 
 ## 第四步 · 执行和核对
 
-1. 执行 `python main.py --preflight`，看到 `CONFIG OK` 说明本地配置符合格式，服务端权限仍需实际请求确认。
-2. 执行 `python main.py --run`。从 main.py 的 run 函数观察以下过程。
-   - 模板需支持本地 main Agent。确认临时配置中的主模型为 bailian/模型名，再由 --local 发起请求。
-   - 若找不到 Agent，检查初始工作区是否归运行用户所有。
-3. 对照前面的成功标准检查输出。检查终端的 Created、Releasing、Released 和最终 PASS。只有业务检查和实例释放都成功才会出现 PASS。
+先做本地配置预检。出现 `CONFIG OK` 后再执行第二行。这会使用计费资源。
+
+```bash
+python main.py --preflight
+python main.py --run
+```
+
+1. 执行非交互 onboard，按 Anthropic 兼容方式注册百炼并设置默认模型。通过 get_host(18789) 限定允许的 origin。使用随机 Gateway 令牌并开启设备认证，启动后台进程，轮询监听端口。
+2. 用本地 Agent CLI 计算 2+2。浏览器分支会开放受 Gateway 保护的端口并打开 Control UI，在终端核实待批准设备 ID，只批准自己刚发起的请求。确认页面可用后按回车。
+3. 停止本次进程并确认端口释放，随后重启。保留安全模式，不执行教程调试用的免配对设置。
+4. 写入 Managed 的 summarize-changes，检查 skills list 后调用。再写入 Workspace 的 api-conventions 并要求添加 /healthz。最后批量上传 echo-marker 目录和脚本附属文件。每次调用使用新会话 ID，检查文件中的文本确实返回。
 
 ## 第五步 · 清理和排错
 
-runtime.py 在 finally 中终止本次实例。如发生进程强退、创建请求超时或没有看到 Released，请到对应地域和 Team 的沙箱列表按创建时间和本次 ID 核实，必要时只终止本次实例，再考虑重跑。若出现鉴权问题，先检查凭证有效期、地域和 Team 归属。程序避免输出请求体和原始异常，请在控制台查看本次操作记录。
+浏览器可能保留带令牌的历史，请使用临时浏览器配置并及时清理。遇到下载页面先查自定义域名。不要对含密钥的实例做快照。按国内服务要求不调用外部 Skill 市场，联网搜索与安装留作原文扩展。
 
-## 如何准备缺少的 CLI
-
-先在可信的 linux/amd64 镜像中安装并验证 `openclaw --version`，镜像内不写凭证，源码可保留在 GitHub 私有仓库。如使用 GHCR 私有镜像，请先确认目标内地地域的构建服务能访问 GHCR。按[官方私有镜像构建流程](https://help.aliyun.com/zh/agent-sandbox/build-sandbox-templates-with-ghcr-custom-images)用阿里云 Python SDK 提交该镜像，查询 GetTemplate 至 ready，再将 ID 配给 OPENCLAW_TEMPLATE。
-
-参考[阿里云官方教程](https://help.aliyun.com/zh/agent-sandbox/openclaw-custom-image)、[SDK 接入参数](https://help.aliyun.com/zh/agent-sandbox/e2b-sdk-integration-parameter-description)和[兼容范围](https://help.aliyun.com/zh/agent-sandbox/e2b-compatibility-explanation)。本例只覆盖文中列出的验证步骤。
+程序在退出时请求释放本次创建的实例。确认出现 `Released` 和最终 `PASS`。若进程被中断或释放未确认，到对应地域和 Team 按实例 ID 核对，避免遗留计费实例。

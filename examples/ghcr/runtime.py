@@ -79,18 +79,33 @@ def connection(cfg):
 
 
 @contextmanager
-def instance(cfg, template, ttl, sdk=Sandbox, internet=False, allowed_host=None):
+def instance(
+    cfg,
+    template,
+    ttl,
+    sdk=Sandbox,
+    internet=False,
+    allowed_host=None,
+    *,
+    envs=None,
+    public_port=False,
+    request_timeout=90,
+):
     require(bool(template), "Set a ready template in this region and Team")
-    network = {"allow_public_traffic": False}
+    network = {"allow_public_traffic": public_port}
     if allowed_host:
-        network.update(allow_out=[allowed_host], deny_out=["0.0.0.0/0"])
+        hosts = [allowed_host] if isinstance(allowed_host, str) else list(allowed_host)
+        network.update(allow_out=hosts, deny_out=["0.0.0.0/0"])
+    opts = connection(cfg)
+    opts["request_timeout"] = request_timeout
     box = sdk.create(
         template=template,
         timeout=ttl,
+        envs=envs,
         secure=True,
         allow_internet_access=internet,
         network=network,
-        **connection(cfg),
+        **opts,
     )
     try:
         print("Created", box.sandbox_id, flush=True)

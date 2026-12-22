@@ -7,7 +7,7 @@ from collections import Counter
 import httpx
 from runtime import Invalid, Sandbox, connection, instance, main, require
 
-TTL = 270
+TTL = 600
 
 
 def get(box, port, headers=None):
@@ -28,12 +28,12 @@ def get(box, port, headers=None):
 def serve(box, name, port, bind):
     path = "/tmp/" + name
     box.files.make_dir(path)
-    box.files.write(path + "/index.html", name)
+    box.files.write(path + "/index.html", "backend=" + name)
     return box.commands.run(
         f"python3 -m http.server {port} --bind {bind}",
         cwd=path,
         background=True,
-        timeout=120,
+        timeout=600,
     )
 
 
@@ -52,18 +52,18 @@ os.chmod('/tmp/traefik',0o700)
 """
 
 
-def routes():
+def routes(w1=100, w2=0):
     routers = {
         "default": {"rule": "PathPrefix(`/`)", "priority": 1, "service": "split"}
     }
     services = {
         "split": {
             "weighted": {
-                "services": [{"name": "v1", "weight": 3}, {"name": "v2", "weight": 1}]
+                "services": [{"name": "v1", "weight": w1}, {"name": "v2", "weight": w2}]
             }
         }
     }
-    for name, port in [("v1", 8101), ("v2", 8102)]:
+    for name, port in [("v1", 9000), ("v2", 9001)]:
         routers[name] = {
             "rule": f"Header(`X-Version`, `{name}`)",
             "priority": 10,
@@ -76,7 +76,7 @@ def routes():
 
 
 def template_id(cfg):
-    return cfg.get("BASE_TEMPLATE", "code-interpreter-v1")
+    return cfg.get("BASE_TEMPLATE", "base")
 
 
 def validate(cfg):
@@ -98,30 +98,57 @@ def run(cfg):
         internet=True,
         allowed_host="images.devsapp.cn",
     ) as box:
-        box.files.write("/tmp/install.py", INSTALL)
-        box.commands.run("python3 /tmp/install.py", timeout=110)
-        # The file provider selects its parser by suffix. JSON is valid YAML.
-        box.files.write("/tmp/routes.yml", json.dumps(routes()))
-        jobs = [
-            serve(box, "v1", 8101, "127.0.0.1"),
-            serve(box, "v2", 8102, "127.0.0.1"),
-        ]
-        jobs.append(
+        jobs = []
+
+        def start(name, port):
+            jobs.append(serve(box, name, port, "127.0.0.1"))
             box.commands.run(
-                "/tmp/traefik --entrypoints.web.address=:8080 --providers.file.filename=/tmp/routes.yml --global.checknewversion=false",
-                background=True,
-                timeout=120,
+                f"curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:{port}/ | grep -Fx backend={name}",
+                timeout=25,
             )
-        )
+
+        def weights(first):
+            box.files.write("/tmp/routes.yml", json.dumps(routes(first, 100 - first)))
+
         try:
-            for name in ("v1", "v2"):
-                require(
-                    get(box, 8080, {"X-Version": name}) == name, "Pinned route mismatch"
+            start("v1", 9000)
+            box.files.write("/tmp/install.py", INSTALL)
+            box.commands.run("python3 /tmp/install.py", timeout=110)
+            weights(100)
+            jobs.append(
+                box.commands.run(
+                    "/tmp/traefik --entrypoints.web.address=:8080 --providers.file.filename=/tmp/routes.yml --providers.file.watch=true --global.checknewversion=false",
+                    background=True,
+                    timeout=600,
                 )
-                print("pinned", name)
-            counts = Counter(get(box, 8080) for _ in range(12))
-            require(set(counts) == {"v1", "v2"}, "Weighted routing failed")
-            print(dict(counts))
+            )
+            require(get(box, 8080) == "backend=v1", "Entry not ready")
+            token = box.traffic_access_token
+            with httpx.Client(
+                headers={"e2b-traffic-access-token": token}, timeout=8
+            ) as client:
+
+                def sample(version=None):
+                    hits = Counter()
+                    url = "https://" + box.get_host(8080) + "/"
+                    for _ in range(100):
+                        response = client.get(
+                            url, headers={"X-Version": version} if version else {}
+                        )
+                        response.raise_for_status()
+                        hits[response.text.strip().removeprefix("backend=")] += 1
+                    require(hits["v1"] + hits["v2"] == 100, "Unexpected backend")
+                    print(version or "weighted", dict(hits))
+                    return hits
+
+                require(sample()["v1"] == 100, "Baseline mismatch")
+                start("v2", 9001)
+                for first in (100, 70, 30):
+                    weights(first)
+                    time.sleep(3)
+                    require(abs(sample()["v1"] - first) <= 12, "Weight mismatch")
+                for name in ("v1", "v2"):
+                    require(sample(name)[name] == 100, "Header routing failed")
         finally:
             for job in reversed(jobs):
                 box.commands.kill(job.pid)

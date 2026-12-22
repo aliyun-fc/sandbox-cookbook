@@ -4,3 +4,12 @@
 .venv/
 output/
 __pycache__/
+instance.json
+traj.json
+out.patch
+task.md
+dataset/
+results/
+batch.yaml
+instances.json
+swegym-images.tsv
