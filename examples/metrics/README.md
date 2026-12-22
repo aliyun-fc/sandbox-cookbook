@@ -34,6 +34,8 @@ Windows PowerShell 可用 `.venv\Scripts\Activate.ps1` 激活。默认命令只�
 
 复制 `.env.example` 为同目录 `.env`。按进程环境、本例 .env、Cookbook 根 .env、默认值的顺序读取，空值跳过。不要提交凭证或将凭证放进截图。
 
+查询已有模板时，在 Agent Sandbox 控制台选择对应地域，进入「极速版 → 沙箱模板」，选中目标 Team，搜索复制时填写的模板名称。打开详情，将模板 ID 填入 `TEMPLATE_ID`。这里按 ID 查询，模板名称仅用于搜索。`SANDBOX_TEAM_ID` 填所属 Team 的 ID，`SANDBOX_ID` 填基于此模板启动的实例 ID。无需为查询重新复制模板。
+
 填写 SANDBOX_REGION、ALIBABA_CLOUD_ACCESS_KEY_ID 和 ALIBABA_CLOUD_ACCESS_KEY_SECRET，临时身份补 ALIBABA_CLOUD_SECURITY_TOKEN。QUERY=all 时另填 SANDBOX_TEAM_ID、TEMPLATE_ID、SANDBOX_ID 和 SNAPSHOT_ID，均用已有资源。也可将 QUERY 设为下列任意一个名称，单独复现对应参数。
 
 ## 第四步 · 执行和核对

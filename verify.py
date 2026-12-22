@@ -369,6 +369,19 @@ def tutorial_checks(name, recipe, runtime, config):
             pass
         else:
             raise AssertionError("Accepted another region's landing result")
+    elif name == "browser":
+        desktop = dict(config, BROWSER_TEMPLATE="desktop", DESKTOP_CHROME="1")
+        recipe.validate(desktop)
+        box = Mock()
+        path = "/devtools/browser/12345678-1234-1234-1234-123456789012"
+        box.commands.run.return_value.stdout = (
+            '{"webSocketDebuggerUrl":"ws://127.0.0.1:9222' + path + '"}'
+        )
+        check(recipe.desktop_path(box) == path, "Desktop CDP discovery")
+        box.files.write.assert_called_once()
+        recipe.validate(
+            dict(config, BROWSER_TEMPLATE="browser", CDP_PORT="3000", CDP_PATH="/")
+        )
     elif name == "claude":
 
         def invoke(command, **kwargs):
@@ -396,6 +409,7 @@ def tutorial_checks(name, recipe, runtime, config):
                     config,
                     CLAUDE_TEMPLATE="fixture",
                     GITHUB_REPOSITORY="example/demo",
+                    GITHUB_SUBDIR="helloserver",
                     GITHUB_TOKEN="read-only",
                     DASHSCOPE_API_KEY="offline",
                     HTTP_MCP_HOST="example.aliyuncs.com",
@@ -404,6 +418,7 @@ def tutorial_checks(name, recipe, runtime, config):
             check(box.git.clone.call_args.kwargs["depth"] == 1, "Shallow clone")
             calls = [call.args[0] for call in box.commands.run.call_args_list]
             for part in (
+                "git sparse-checkout set --cone -- helloserver",
                 "git diff HEAD",
                 "--resume session-a",
                 "server-filesystem@1.0.0",
@@ -445,7 +460,9 @@ def tutorial_checks(name, recipe, runtime, config):
             )
             check(
                 "onboard" in calls[0]
-                and "--custom-compatibility anthropic" in calls[0],
+                and "--custom-compatibility anthropic" in calls[0]
+                and "--gateway-token" in calls[0]
+                and all("--local" not in cmd for cmd in calls),
                 "Provider setup",
             )
             check(len(box.files.write_files.call_args.args[0]) == 2, "Multi-file skill")
@@ -460,6 +477,12 @@ def tutorial_checks(name, recipe, runtime, config):
     elif name == "swe":
         import yaml
 
+        for site in ("cn-hangzhou", "cn-shanghai"):
+            conn = recipe.swe_connection(dict(config, SANDBOX_REGION=site))
+            check(
+                conn["api_url"] == f"https://api.{site}.sandbox.aliyuncs.com",
+                "SWE region",
+            )
         opts = yaml.safe_load((runtime.HERE / "demo.yaml").read_text())
         env = opts["environment"]
         check(

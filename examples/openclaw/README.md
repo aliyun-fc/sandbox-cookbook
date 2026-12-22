@@ -36,11 +36,24 @@ Windows PowerShell 可用 `.venv\Scripts\Activate.ps1` 激活。默认命令只�
 
 在极速版控制台选定目标地域和 Team，准备同一 Team 的有效沙箱 API Key。填写 `SANDBOX_REGION` 和 `E2B_API_KEY`。程序按[官方接入规范](https://help.aliyun.com/zh/agent-sandbox/e2b-sdk-integration-parameter-description)生成 `https://api.<region>.sandbox.aliyuncs.com` 和 `<region>.sandbox.aliyuncs.com`。如有手动配置的 E2B_API_URL 或 E2B_DOMAIN，切换地域时需要同步更新或移除旧值。
 
-### 准备 OpenClaw 模板
+### 复制并配置 OpenClaw
 
-**优先复用。** 在[模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)打开 OpenClaw，选择「使用此模板」，复制到目标地域和 Team。已有可信模板可直接使用。等状态变为 `ready`，将模板 ID 填入 `OPENCLAW_TEMPLATE`。不要将镜像地址或市场卡片名填入该字段。此时跳过下面的 SDK 步骤。
+1. 在 Agent Sandbox 控制台选择与 `SANDBOX_REGION` 一致的地域，打开[模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)，找到 **OpenClaw**。点「查看详情」确认环境符合本例要求。
+2. 点「使用此模板」，填写自己的模板名称，例如 `my-openclaw`，选择与 `E2B_API_KEY` 对应的 Team，点「创建」。已有可用副本时跳过创建。
+3. 进入「极速版 → 沙箱模板」，选择同一 Team，按刚才的名称搜索。等状态变为 `ready`，从模板详情复制**模板 ID**，同时记下**模板名称**。
+4. 在本例 `.env` 中找到 `OPENCLAW_TEMPLATE`，推荐填入副本 ID。也可按[模板名称](https://help.aliyun.com/zh/agent-sandbox/template-name)引用。下方两种写法只保留一种，替换尖括号及其中的内容。
 
-**可选的 SDK 路径。** 本例的 `build.py` 使用[阿里云 Sandbox SDK](https://help.aliyun.com/zh/agent-sandbox/build-and-manage-custom-templates-with-code)。杭州默认使用以下镜像，二代 `linux-amd64`，2 核、4096 MB 内存、15360 MB 磁盘。
+```dotenv
+OPENCLAW_TEMPLATE=<复制后的模板 ID>
+# 按名称运行时，删除上一行并取消下一行的注释
+# OPENCLAW_TEMPLATE=my-openclaw
+```
+
+只填自己 Team 中的副本名称或 ID。不要填市场卡片标题、镜像地址或沙箱实例 ID。已复制模板时，留空 `SANDBOX_OPENCLAW_TEMPLATE` 和 `SANDBOX_OPENCLAW_IMAGE`，跳过 `build.py`，直接继续「运行参数」。
+
+### 可选的 SDK 查询与构建
+
+本例的 `build.py` 使用[阿里云 Sandbox SDK](https://help.aliyun.com/zh/agent-sandbox/build-and-manage-custom-templates-with-code)。杭州默认使用以下镜像，二代 `linux-amd64`，2 核、4096 MB 内存、15360 MB 磁盘。
 
 ```text
 fc-e2b-registry.cn-hangzhou.cr.aliyuncs.com/runtime-v2/openclaw:v0.1.5
@@ -60,7 +73,7 @@ python build.py --run
 
 ### 运行参数
 
-填 OPENCLAW_TEMPLATE、DASHSCOPE_API_KEY，推荐填写 BAILIAN_WORKSPACE_ID。默认使用教程中的 qwen3.8-max，可用 BAILIAN_MODEL 覆盖。若复现浏览器步骤，先在同账号同地域为 Sandbox 绑定自定义域名、配置 DNS 和 HTTPS 证书。CONTROL_DOMAIN 只填已确认归自己管理并已绑定的域名。程序将使用该域名和 https://api. 加域名访问 SDK，切勿填第三方域名。留空则使用标准端点并跳过浏览器配对。
+填 DASHSCOPE_API_KEY，推荐填写 BAILIAN_WORKSPACE_ID。默认使用教程中的 qwen3.8-max，可用 BAILIAN_MODEL 覆盖。若复现浏览器步骤，先在同账号同地域为 Sandbox 绑定自定义域名、配置 DNS 和 HTTPS 证书。CONTROL_DOMAIN 只填已确认归自己管理并已绑定的域名。程序将使用该域名和 https://api. 加域名访问 SDK，切勿填第三方域名。留空则使用标准端点并跳过浏览器配对。
 
 ## 第四步 · 执行和核对
 
@@ -72,7 +85,7 @@ python main.py --run
 ```
 
 1. 执行非交互 onboard，按 Anthropic 兼容方式注册百炼并设置默认模型。通过 get_host(18789) 限定允许的 origin。读取并核对允许的来源，拒绝关闭设备认证或允许不安全认证的配置。使用随机 Gateway 令牌，启动后台进程，轮询监听端口。
-2. 用本地 Agent CLI 计算 2+2。浏览器分支会开放受 Gateway 保护的端口并打开 Control UI，在终端核实待批准设备 ID，只批准自己刚发起的请求。确认页面可用后按回车。
+2. 用 CLI 经本机 Gateway 计算 2+2。杭州官方模板 v0.1.5 的客户端要求同一状态目录只由一个进程管理。Gateway 正在运行时省略原文的 `--local`，初始化、启动、重启和 CLI 请求均使用同一枚随机令牌。若出现 `gateway token mismatch`，检查这几步使用的令牌是否一致。浏览器分支会开放受 Gateway 保护的端口并打开 Control UI，在终端核实待批准设备 ID，只批准自己刚发起的请求。确认页面可用后按回车。
 3. 停止本次进程并确认端口释放，随后重启。保留安全模式，不执行教程调试用的免配对设置。
 4. 写入 Managed 的 summarize-changes，检查 skills list 后调用。再写入 Workspace 的 api-conventions 并要求添加 /healthz。最后批量上传 echo-marker 目录和脚本附属文件。每次调用使用新会话 ID，检查文件中的文本确实返回。
 

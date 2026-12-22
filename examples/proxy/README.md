@@ -12,7 +12,7 @@ Host 为 demo.local 时收到 preview，其他 Host 被本地拒绝。进程随�
 
 ## 第一步 · 准备运行环境
 
-在阿里云控制台开通 Agent Sandbox 极速版，选择支持该能力的地域和 Team。在同一 Team 下准备有效的沙箱 API Key，确认你的身份有权使用目标模板。打开[模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)，优先将 Base Runtime 复制到该 Team，等状态为 ready 后把模板 ID 填入 BASE_TEMPLATE。未填写时使用官网内置的 code-interpreter-v1 执行相同命令。远端模板需有 Python 3，本机允许绑定回环端口。
+在阿里云控制台开通 Agent Sandbox 极速版，选择支持该能力的地域和 Team。在同一 Team 下准备有效的沙箱 API Key，确认你的身份有权使用目标模板。本例可用内置解释器，也可按第三步复制 Base Runtime。远端模板需有 Python 3，本机允许绑定回环端口。
 
 实际运行创建一个最长 90 秒的计费实例，关闭互联网出站，业务端口要求流量令牌。本机临时创建一个 HTTP 服务，不改 hosts 文件，不发布公共域名。
 
@@ -35,6 +35,21 @@ Windows PowerShell 用 `.venv\Scripts\Activate.ps1` 激活。默认命令只检�
 已有公共配置可以直接复用。首次独立运行时，复制 `.env.example` 为同目录 `.env`，将需要的字段填在等号右侧。只在本机保存，避免提交或截图。优先级从高到低为进程环境、本例 .env、仓库根 .env、代码默认值。空字段跳过。
 
 填写 SANDBOX_REGION 和 E2B_API_KEY。以杭州为例，地域为 cn-hangzhou，自动绑定 E2B_API_URL 到 https://api.cn-hangzhou.sandbox.aliyuncs.com，E2B_DOMAIN 到 cn-hangzhou.sandbox.aliyuncs.com。若手工设置，两者须匹配同一地域。切换地域时一起更新或移除旧值。
+
+### 复制并使用 Base Runtime 模板（可选）
+
+1. 在 Agent Sandbox 控制台选择与 `SANDBOX_REGION` 一致的地域，打开[模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)，找到 **Base Runtime**。点「查看详情」确认环境符合本例要求。
+2. 点「使用此模板」，填写自己的模板名称，例如 `my-base`，选择与 `E2B_API_KEY` 对应的 Team，点「创建」。已有可用副本时跳过创建。
+3. 进入「极速版 → 沙箱模板」，选择同一 Team，按刚才的名称搜索。等状态变为 `ready`，从模板详情复制**模板 ID**，同时记下**模板名称**。
+4. 在本例 `.env` 中找到 `BASE_TEMPLATE`，推荐填入副本 ID。也可按[模板名称](https://help.aliyun.com/zh/agent-sandbox/template-name)引用。下方两种写法只保留一种，替换尖括号及其中的内容。
+
+```dotenv
+BASE_TEMPLATE=<复制后的模板 ID>
+# 按名称运行时，删除上一行并取消下一行的注释
+# BASE_TEMPLATE=my-base
+```
+
+只填自己 Team 中的副本名称或 ID。不要填市场卡片标题、镜像地址或沙箱实例 ID。未指定时使用内置 `code-interpreter-v1`。
 
 ## 第四步 · 执行和核对
 

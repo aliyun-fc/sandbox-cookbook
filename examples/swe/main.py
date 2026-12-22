@@ -64,12 +64,18 @@ def instance_data(cfg):
     return record
 
 
-def settings(cfg):
+def swe_connection(cfg):
     conn = connection(cfg)
     require(
-        conn["domain"] == "cn-shanghai.sandbox.aliyuncs.com",
-        "Use Shanghai for the documented image",
+        conn["domain"]
+        in {"cn-shanghai.sandbox.aliyuncs.com", "cn-hangzhou.sandbox.aliyuncs.com"},
+        "Use Hangzhou or Shanghai with a Team that can pull the documented image",
     )
+    return conn
+
+
+def settings(cfg):
+    conn = swe_connection(cfg)
     os.environ.update(
         E2B_API_KEY=conn["api_key"],
         E2B_DOMAIN=conn["domain"],
@@ -131,8 +137,6 @@ def solve(cfg, record, opts):
         )
         answer = agent.run(record["problem_statement"])
         patch = answer.get("submission") or ""
-        with (HERE / "out.patch").open("x") as f:
-            f.write(patch)
         print(
             answer.get("exit_status"),
             "calls",
@@ -140,6 +144,12 @@ def solve(cfg, record, opts):
             "patch bytes",
             len(patch.encode()),
         )
+        require(
+            patch.strip(),
+            "Agent returned an empty patch. Check exit status and traj.json.",
+        )
+        with (HERE / "out.patch").open("x") as f:
+            f.write(patch)
         return patch
 
 

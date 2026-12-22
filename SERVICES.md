@@ -46,12 +46,12 @@ last_updated: 2026-12-22
 | [连接后从检查点继续执行](examples/checkpoint/README.md) | Base Runtime，仅访问沙箱 |
 | [对比两种解法的正确性](examples/compare/README.md) | Base Runtime，仅访问沙箱 |
 | [为候选答案计算奖励](examples/reward/README.md) | Code Interpreter，仅访问沙箱 |
-| [用 mini-SWE-agent 修复并判分 moto 7365](examples/swe/README.md) | GitHub 上的 mini-SWE-agent 和 moto 题目，上海评测镜像，USE_MODEL=1 时使用百炼 |
+| [用 mini-SWE-agent 修复并判分 moto 7365](examples/swe/README.md) | GitHub 上的 mini-SWE-agent 和 moto 题目，杭州 Team 已验证从上海仓库构建单题镜像，USE_MODEL=1 时使用百炼 |
 | [用本地 MCP 服务连接沙箱文件工具](examples/mcp/README.md) | 本机标准输入输出 MCP 服务和沙箱文件 API |
 | [用 Claude Code 修改 GitHub 仓库并验证 MCP 与 Skill](examples/claude/README.md) | GitHub 测试仓库，百炼 Messages，npx 从 registry.npmmirror.com 下载文件系统 MCP（允许 cdn.npmmirror.com），可选阿里云 HTTP MCP |
 | [用 Codex CLI 执行一次任务](examples/codex/README.md) | 百炼 Responses 接口，保留 Codex CLI 客户端 |
 | [部署 OpenClaw Gateway 并验证 CLI 与 Skill](examples/openclaw/README.md) | 百炼 Messages、OpenClaw Gateway 和 CLI，可选绑定域名 |
-| [用 Playwright 检查远程浏览器](examples/browser/README.md) | 阿里云 browser 模板，Playwright 连接 CDP，使用内嵌测试页 |
+| [用 Playwright 检查远程浏览器](examples/browser/README.md) | 阿里云 browser 模板或二代 Desktop 内置 Chrome，Playwright 连接 CDP，使用内嵌测试页 |
 | [迁移 Linux 桌面操作](examples/linux-desktop/README.md) | 官方 Linux Desktop 镜像、Chrome 和帮助中心，可选带鉴权的实时流 |
 | [迁移 Windows 桌面并验证真实输入](examples/windows-screen/README.md) | Windows Base，可选 GitHub noVNC 和本机打包工具 |
 | [从模板市场启动 Windows Computer Use](examples/windows-notepad/README.md) | Windows Base，仅访问沙箱 |

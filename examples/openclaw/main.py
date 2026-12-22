@@ -94,10 +94,13 @@ def run(cfg):
                 "openclaw " + cmd, timeout=180, **opts
             ).stdout.strip()
 
+        secret = {"OPENCLAW_GATEWAY_TOKEN": token}
         cli(
             "onboard --non-interactive --accept-risk --skip-health --auth-choice custom-api-key "
             '--custom-api-key "$ANTHROPIC_AUTH_TOKEN" --custom-base-url "$ANTHROPIC_BASE_URL" '
-            '--custom-compatibility anthropic --custom-model-id "$ANTHROPIC_MODEL" --custom-provider-id bailian'
+            '--custom-compatibility anthropic --custom-model-id "$ANTHROPIC_MODEL" --custom-provider-id bailian '
+            '--gateway-auth token --gateway-token "$OPENCLAW_GATEWAY_TOKEN"',
+            envs=secret,
         )
         cli("config set agents.defaults.model.primary bailian/" + model)
         origin = "https://" + box.get_host(18789)
@@ -112,7 +115,6 @@ def run(cfg):
             and ui.get("allowedOrigins") == [origin],
             "Check Gateway origin and device authentication",
         )
-        secret = {"OPENCLAW_GATEWAY_TOKEN": token}
 
         def start():
             job = box.commands.run(
@@ -136,8 +138,9 @@ def run(cfg):
 
         def ask(message):
             answer = cli(
-                f"agent --local --agent main --model bailian/{model} --session-id {uuid4()} --message "
-                + shlex.quote(message)
+                f"agent --agent main --model bailian/{model} --session-id {uuid4()} --message "
+                + shlex.quote(message),
+                envs=secret,
             )
             require(answer, "Empty CLI answer")
             print(answer)

@@ -36,7 +36,22 @@ Windows PowerShell 可用 `.venv\Scripts\Activate.ps1` 激活。默认命令只�
 
 在极速版控制台选定目标地域和 Team，准备同一 Team 的有效沙箱 API Key。填写 `SANDBOX_REGION` 和 `E2B_API_KEY`。程序按[官方接入规范](https://help.aliyun.com/zh/agent-sandbox/e2b-sdk-integration-parameter-description)生成 `https://api.<region>.sandbox.aliyuncs.com` 和 `<region>.sandbox.aliyuncs.com`。如有手动配置的 E2B_API_URL 或 E2B_DOMAIN，切换地域时需要同步更新或移除旧值。
 
-按原文默认使用 base。若目标 Team 下没有此别名，在 BASE_TEMPLATE 填入从阿里云模板市场复制并验证过的 Base ID。杭州复验时将 BASE_TEMPLATE 设为 code-interpreter-v1。出口放行官方分发地址。业务端口开启鉴权。
+### 复制并使用 Base Runtime 模板（可选）
+
+1. 在 Agent Sandbox 控制台选择与 `SANDBOX_REGION` 一致的地域，打开[模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)，找到 **Base Runtime**。点「查看详情」确认环境符合本例要求。
+2. 点「使用此模板」，填写自己的模板名称，例如 `my-base`，选择与 `E2B_API_KEY` 对应的 Team，点「创建」。已有可用副本时跳过创建。
+3. 进入「极速版 → 沙箱模板」，选择同一 Team，按刚才的名称搜索。等状态变为 `ready`，从模板详情复制**模板 ID**，同时记下**模板名称**。
+4. 在本例 `.env` 中找到 `BASE_TEMPLATE`，推荐填入副本 ID。也可按[模板名称](https://help.aliyun.com/zh/agent-sandbox/template-name)引用。下方两种写法只保留一种，替换尖括号及其中的内容。
+
+```dotenv
+BASE_TEMPLATE=<复制后的模板 ID>
+# 按名称运行时，删除上一行并取消下一行的注释
+# BASE_TEMPLATE=my-base
+```
+
+只填自己 Team 中的副本名称或 ID。不要填市场卡片标题、镜像地址或沙箱实例 ID。未指定时按教程使用 `base`。
+
+若 Team 中没有 base 别名，按上面的方法配置副本。杭州复验时将 BASE_TEMPLATE 设为 code-interpreter-v1。出口放行官方分发地址。业务端口开启鉴权。
 
 ## 第四步 · 执行和核对
 

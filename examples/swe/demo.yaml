@@ -11,5 +11,6 @@ model:
     temperature: 0.0
   cost_tracking: ignore_errors
 agent:
+  cost_limit: 0
   step_limit: 250
   wall_time_limit_seconds: 1800

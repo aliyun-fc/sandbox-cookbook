@@ -50,6 +50,14 @@ def validate(cfg):
         re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", cfg["GITHUB_REPOSITORY"]),
         "Use owner/repository",
     )
+    if cfg.get("GITHUB_SUBDIR"):
+        require(
+            re.fullmatch(
+                r"[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*",
+                cfg["GITHUB_SUBDIR"],
+            ),
+            "Use a relative GitHub subdirectory",
+        )
     if cfg.get("HTTP_MCP_HOST"):
         require(
             re.fullmatch(
@@ -125,10 +133,24 @@ def run(cfg):
             **auth,
         )
 
+        if cfg.get("GITHUB_SUBDIR"):
+            directory = shlex.quote(cfg["GITHUB_SUBDIR"])
+            box.commands.run(
+                "git sparse-checkout set --cone -- "
+                + directory
+                + " && test -d "
+                + directory,
+                cwd=repo,
+                timeout=30,
+            )
+            repo += "/" + cfg["GITHUB_SUBDIR"]
+
         def command(cmd, **opts):
             return box.commands.run(cmd, cwd=repo, timeout=240, **opts).stdout
 
         def ask(prompt, options="", **opts):
+            if cfg.get("GITHUB_SUBDIR") and not prompt.startswith("/"):
+                prompt += " Scope this task to the current subdirectory. Do not install dependencies or start services."
             result = command(
                 f"claude --dangerously-skip-permissions {options} -p {shlex.quote(prompt)} </dev/null",
                 **opts,

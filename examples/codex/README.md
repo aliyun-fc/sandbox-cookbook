@@ -12,7 +12,7 @@ last_updated: 2026-12-22
 
 ## 第一步 · 准备运行环境
 
-在阿里云控制台开通 Agent Sandbox 极速版，选择支持该能力的地域和 Team。在同一 Team 下准备有效的沙箱 API Key，确认你的身份有权使用目标模板。使用已预装 Codex CLI 的可信 Linux 模板，将 ready 模板 ID 填入 CODEX_TEMPLATE。模板中不得预置其他提供方的登录凭证或自动运行的插件。
+在阿里云控制台开通 Agent Sandbox 极速版，选择支持该能力的地域和 Team。在同一 Team 下准备有效的沙箱 API Key，确认你的身份有权使用目标模板。杭州已实测官方镜像 `fc-e2b-registry.cn-hangzhou.cr.aliyuncs.com/runtime-v2/codex:v0.1.5`。使用已预装 Codex CLI 的可信 Linux 模板，按第三步配置就绪模板。模板中不得预置其他提供方的登录凭证或自动运行的插件。
 
 通过百炼的 Responses 接口调用千问。程序为本次任务设置独立 CODEX_HOME，配置中的 env_key 只引用环境变量名。客户端需支持自定义模型提供方和 Responses 协议。参考[百炼接入说明](https://help.aliyun.com/zh/model-studio/codex)。
 
@@ -37,6 +37,21 @@ Windows PowerShell 用 `.venv\Scripts\Activate.ps1` 激活。默认命令只检�
 已有公共配置可以直接复用。首次独立运行时，复制 `.env.example` 为同目录 `.env`，将需要的字段填在等号右侧。只在本机保存，避免提交或截图。优先级从高到低为进程环境、本例 .env、仓库根 .env、代码默认值。空字段跳过。
 
 填写 SANDBOX_REGION 和 E2B_API_KEY。以杭州为例，地域为 cn-hangzhou，自动绑定 E2B_API_URL 到 https://api.cn-hangzhou.sandbox.aliyuncs.com，E2B_DOMAIN 到 cn-hangzhou.sandbox.aliyuncs.com。若手工设置，两者须匹配同一地域。切换地域时一起更新或移除旧值。
+
+### 选择并配置 Codex 模板
+
+1. 在目标地域的[模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)查看是否有预装 Codex CLI 的可信模板。若没有，请按本文的自建流程准备模板，再从第 3 项继续。
+2. 点「使用此模板」，填写自己的模板名称，例如 `my-codex`，选择与 `E2B_API_KEY` 对应的 Team，点「创建」。已有可用副本时跳过创建。
+3. 进入「极速版 → 沙箱模板」，选择同一 Team，按刚才的名称搜索。等状态变为 `ready`，从模板详情复制**模板 ID**，同时记下**模板名称**。
+4. 在本例 `.env` 中找到 `CODEX_TEMPLATE`，推荐填入副本 ID。也可按[模板名称](https://help.aliyun.com/zh/agent-sandbox/template-name)引用。下方两种写法只保留一种，替换尖括号及其中的内容。
+
+```dotenv
+CODEX_TEMPLATE=<复制后的模板 ID>
+# 按名称运行时，删除上一行并取消下一行的注释
+# CODEX_TEMPLATE=my-codex
+```
+
+只填自己 Team 中的副本名称或 ID。不要填市场卡片标题、镜像地址或沙箱实例 ID。
 
 在[百炼控制台获取华北 2（北京）按量付费 API Key](https://help.aliyun.com/zh/model-studio/get-api-key)，填入 `DASHSCOPE_API_KEY`。推荐同时填写同一业务空间的 `BAILIAN_WORKSPACE_ID`，只填 ID。留空使用北京公共接入点，若当前账号或模型需要专属域名，请补填 ID。默认模型为 [qwen3.6-flash](https://help.aliyun.com/zh/model-studio/qwen3-6-flash)，可通过 BAILIAN_MODEL 切换同地域已授权的千问模型。沙箱与百炼密钥分别配置。
 

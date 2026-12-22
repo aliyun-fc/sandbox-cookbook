@@ -36,7 +36,23 @@ Windows PowerShell 可用 `.venv\Scripts\Activate.ps1` 激活。默认命令只�
 
 在极速版控制台选定目标地域和 Team，准备同一 Team 的有效沙箱 API Key。填写 `SANDBOX_REGION` 和 `E2B_API_KEY`。程序按[官方接入规范](https://help.aliyun.com/zh/agent-sandbox/e2b-sdk-integration-parameter-description)生成 `https://api.<region>.sandbox.aliyuncs.com` 和 `<region>.sandbox.aliyuncs.com`。如有手动配置的 E2B_API_URL 或 E2B_DOMAIN，切换地域时需要同步更新或移除旧值。
 
-已有模板填 LINUX_TEMPLATE。首次构建时改填未使用的模板名并设置 BUILD_DESKTOP=1，程序用北京官方 runtime/desktop:v0.0.53 调用 Template.build。后续改回 0，填上返回的 ID。若要在本机浏览器观察和接管，另设 DESKTOP_STREAM=1，还需按官网实时流一节绑定数据面自定义域名，在 DESKTOP_DOMAIN 填写自己控制的已绑定域名。客户端会把沙箱请求发往该域名的 api 子域，勿填不可信地址。平台默认域名不适合直接打开 vnc.html。
+### 复制并配置 Desktop
+
+1. 在 Agent Sandbox 控制台选择与 `SANDBOX_REGION` 一致的地域，打开[模板市场](https://help.aliyun.com/zh/agent-sandbox/template-marketplace)，找到 **Desktop**。点「查看详情」确认环境符合本例要求。
+2. 点「使用此模板」，填写自己的模板名称，例如 `my-desktop`，选择与 `E2B_API_KEY` 对应的 Team，点「创建」。已有可用副本时跳过创建。
+3. 进入「极速版 → 沙箱模板」，选择同一 Team，按刚才的名称搜索。等状态变为 `ready`，从模板详情复制**模板 ID**，同时记下**模板名称**。
+4. 在本例 `.env` 中找到 `LINUX_TEMPLATE`，推荐填入副本 ID。也可按[模板名称](https://help.aliyun.com/zh/agent-sandbox/template-name)引用。下方两种写法只保留一种，替换尖括号及其中的内容。
+
+```dotenv
+LINUX_TEMPLATE=<复制后的模板 ID>
+# 按名称运行时，删除上一行并取消下一行的注释
+# LINUX_TEMPLATE=my-desktop
+BUILD_DESKTOP=0
+```
+
+只填自己 Team 中的副本名称或 ID。不要填市场卡片标题、镜像地址或沙箱实例 ID。
+
+仅在需要自行构建时，将 LINUX_TEMPLATE 改为未使用的模板名并设置 BUILD_DESKTOP=1，程序用北京官方 runtime/desktop:v0.0.53 调用 Template.build。后续改回 0，填上返回的 ID。若要在本机浏览器观察和接管，另设 DESKTOP_STREAM=1，还需按官网实时流一节绑定数据面自定义域名，在 DESKTOP_DOMAIN 填写自己控制的已绑定域名。客户端会把沙箱请求发往该域名的 api 子域，勿填不可信地址。平台默认域名不适合直接打开 vnc.html。
 
 ## 第四步 · 执行和核对
 
