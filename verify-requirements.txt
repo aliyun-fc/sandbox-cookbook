@@ -1,0 +1,11 @@
+--index-url https://mirrors.aliyun.com/pypi/simple/
+e2b==2.51.0
+e2b-code-interpreter==2.10.0
+e2b-desktop==2.4.1
+python-dotenv==1.2.4
+alibabacloud-sandbox20260820==1.6.0
+httpx==0.29.0
+playwright==1.66.1
+oss2==2.19.1
+mcp==1.30.0
+PyYAML==6.0.5

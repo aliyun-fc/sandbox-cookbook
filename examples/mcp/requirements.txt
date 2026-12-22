@@ -1,0 +1,4 @@
+--index-url https://mirrors.aliyun.com/pypi/simple/
+python-dotenv==1.2.4
+e2b==2.51.0
+mcp==1.30.0

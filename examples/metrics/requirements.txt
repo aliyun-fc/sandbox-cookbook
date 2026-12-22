@@ -1,0 +1,4 @@
+--index-url https://mirrors.aliyun.com/pypi/simple/
+python-dotenv==1.2.4
+e2b==2.51.0
+alibabacloud-sandbox20260820==1.6.0

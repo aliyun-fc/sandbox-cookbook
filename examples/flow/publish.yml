@@ -1,0 +1,34 @@
+sources:
+  cookbook:
+    type: codeup
+    name: Cookbook
+    endpoint: https://codeup.aliyun.com/REPLACE_ORG/REPLACE_REPO.git
+    branch: main
+stages:
+  release:
+    jobs:
+      build:
+        runsOn: private/REPLACE_CLUSTER_ID
+        steps:
+          publish:
+            step: Command
+            with:
+              run: |
+                set -eu
+                cd examples/flow
+                python3 -m venv .venv
+                . .venv/bin/activate
+                python -m pip install --disable-pip-version-check -r requirements.txt
+                python main.py
+                python main.py --preflight
+                python -c 'import os, main; main.check_image(os.environ, os.environ["ACR_BASE_IMAGE"])'
+                test "$SOURCE_IMAGE" != "$ACR_BASE_IMAGE"
+                test "${SOURCE_IMAGE%%/*}" = "${ACR_BASE_IMAGE%%/*}"
+                export DOCKER_CONFIG="$(mktemp -d)"
+                trap 'rm -f "$DOCKER_CONFIG/config.json"; rmdir "$DOCKER_CONFIG" || true' EXIT
+                registry="${SOURCE_IMAGE%%/*}"
+                printf '%s' "$ACR_PASSWORD" | docker login "$registry" --username "$ACR_USERNAME" --password-stdin
+                docker build --platform linux/amd64 --build-arg "ACR_BASE_IMAGE=$ACR_BASE_IMAGE" -t "$SOURCE_IMAGE" .
+                docker push "$SOURCE_IMAGE"
+                docker logout "$registry"
+                python main.py --run
