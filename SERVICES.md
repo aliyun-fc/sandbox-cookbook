@@ -4,13 +4,13 @@ last_updated: 2026-12-22
 
 # 45 个案例的服务依赖清单
 
-逐项检查了 Python 源码、配置样例、依赖文件、镜像来源、流水线与 README。SDK 和 CLI 作为本地或沙箱内的客户端保留。按当前代码的默认路径，运行示例无需海外模型账号、海外镜像仓库或海外 CI 服务。
+逐项检查了 Python 源码、配置样例、依赖文件、镜像来源、流水线与 README。SDK 和 CLI 作为本地或沙箱内的客户端保留。模型请求统一使用百炼。保留 GitHub 私有仓库、GitHub Actions 和 GitHub Container Registry（GHCR）。
 
-- 45 个工程统一使用阿里云内地沙箱地域和阿里云 Python 镜像。安装前请核对本机 pip 的额外索引和代理设置。只验证了直接依赖版本在镜像索引中可见。
+- 45 个工程均使用阿里云 Python 镜像。43 个工程限定内地沙箱地域，两个 GitHub 工程另支持中国香港。安装前请核对本机 pip 的额外索引和代理设置。只验证了直接依赖版本在镜像索引中可见。
 - 15 个工程包含模型路径。默认请求北京百炼，业务空间域名从 ID 构造，禁止配置任意推理 URL。11 个图表工程与 SWE 在本机请求模型。3 个 CLI 工程将百炼密钥作为命令环境变量交给可信沙箱，不将其写进脚本或配置文件。
 - 沙箱内 CLI 使用[域名出站允许清单](https://help.aliyun.com/zh/agent-sandbox/network-access-control)并显式拒绝其他 IPv4 目标。桌面、浏览器及其余纯计算案例关闭互联网出站。具体云端行为受运行时版本与网络规则限制。
 - Traefik 使用[阿里云官方示例](https://help.aliyun.com/zh/agent-sandbox/using-traefik-for-service-traffic-grayscale-forwarding)中的国内分发地址，本次 HEAD 请求返回国内 CDN 节点和 OSS 存储响应头，未跳转。压缩包摘要在示例中固定。
-- 镜像和发布工程分别迁至 examples/acr 与 examples/flow。使用[同账号同地域 ACR 企业版](https://help.aliyun.com/zh/agent-sandbox/build-a-template-using-a-custom-image)及[云效 Flow](https://help.aliyun.com/zh/yunxiao/user-guide/analysis-of-key-concepts-of-pipeline)。原文标题与旧场景 ID 仅用于追溯。
+- GitHub Actions 从现有仓库检出代码并推送镜像。阿里云构建服务使用单独的只读令牌拉取 GHCR 私有镜像。CLI 案例已有可用模板时，运行阶段不访问 GitHub。
 
 本清单覆盖示例显式依赖。未审计用户自备镜像、客户端插件、隐式遥测或本机网络代理，未进行全链路抓包。实际验收范围见[验收清单](ACCEPTANCE.md)。
 
@@ -58,6 +58,6 @@ last_updated: 2026-12-22
 | [让本地测试域名访问沙箱 HTTP 页面](examples/proxy/README.md) | 本机回环代理和阿里云沙箱业务端口 |
 | [用 Traefik 做定向与加权灰度](examples/traffic/README.md) | 官网指定的 images.devsapp.cn 分发包，校验 SHA-256。IPv4 出站仅允许分发域名 |
 | [用阿里云 SDK 构建 Base 模板](examples/build/README.md) | 阿里云官方 Base 镜像及原生模板 SDK |
-| [从阿里云 ACR 企业版私有镜像构建模板](examples/acr/README.md) | ACR 企业版同地域 VPC 拉取，原生 SDK 构建模板 |
-| [用云效 Flow 发布 Sandbox 模板](examples/flow/README.md) | 云效 Codeup、Flow 私有构建集群、ACR 企业版和原生模板 SDK |
+| [从 GHCR 私有镜像构建 Sandbox 模板](examples/ghcr/README.md) | 使用只读令牌拉取私有 GHCR 镜像，原生 SDK 构建模板 |
+| [用 GitHub Actions 发布 Sandbox 模板](examples/actions/README.md) | GitHub 私有仓库、Actions、GHCR 和阿里云原生模板 SDK |
 | [查询当前指标与过去一天用量](examples/metrics/README.md) | 阿里云监控与资源用量 API，需开通对应服务 |

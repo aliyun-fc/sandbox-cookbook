@@ -56,7 +56,7 @@ last_updated: 2026-12-22
 | `scenarios/environments/claude-desktop` | [迁移 Linux 桌面操作](examples/linux-desktop/README.md) | 保留桌面操作，不连接 OrangeHRM |
 | `scenarios/environments/managed-agents` | [在隔离目录处理任务并防止重复消费](examples/worker/README.md) | 演练本地派发，未接托管调度平台 |
 | `scenarios/environments/local-domain-proxy` | [让本地测试域名访问沙箱 HTTP 页面](examples/proxy/README.md) | 限制回环地址与 Host，令牌留在代理 |
-| `scenarios/environments/docker` | 移除 | 移除嵌套 Docker。官网通用模板未确认提供 daemon，镜像交付改走 ACR 与云效 Flow |
+| `scenarios/environments/docker` | 移除 | 移除嵌套 Docker。官网通用模板未确认提供 daemon，镜像交付见 [GHCR](examples/ghcr/README.md) 与 [GitHub Actions](examples/actions/README.md) |
 | `scenarios/environments/notte-browser` | [用 Playwright 检查远程浏览器](examples/browser/README.md) | 统一用 CDP 读取和操作页面 |
 | `scenarios/environments/codex-cli` | [用 Codex CLI 执行一次任务](examples/codex/README.md) | 改用命令级密钥与只读模式 |
 | `scenarios/environments/opencode-workspace` | [把项目同步到临时工作区并执行测试](examples/workspace/README.md) | 保留工作区同步，去除第三方启动器 |

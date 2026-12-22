@@ -1,4 +1,4 @@
-"""flow"""
+"""ghcr"""
 
 import re
 import time
@@ -30,10 +30,9 @@ def build_request(cfg):
         generation=2,
         image=cfg["SOURCE_IMAGE"],
         registry_config=models.CreateTemplateRegistryConfig(
-            network_config=models.CreateTemplateRegistryNetworkConfig(
-                vpc_id=cfg["ACR_VPC_ID"],
-                v_switch_id=cfg["ACR_VSWITCH_ID"],
-                security_group_id=cfg["ACR_SECURITY_GROUP_ID"],
+            auth_config=models.CreateTemplateRegistryAuthConfig(
+                user_name=cfg["GHCR_USERNAME"],
+                password=cfg["GHCR_PASSWORD"],
             ),
         ),
     )
@@ -58,43 +57,43 @@ def validate(cfg):
     )
     region(cfg)
     connection(cfg)
-    need(cfg, "SOURCE_IMAGE", "ACR_VPC_ID", "ACR_VSWITCH_ID", "ACR_SECURITY_GROUP_ID")
-    check_image(cfg, cfg["SOURCE_IMAGE"])
+    need(cfg, "SOURCE_IMAGE", "GHCR_USERNAME", "GHCR_PASSWORD")
+    check_image(cfg["SOURCE_IMAGE"])
 
 
-def check_image(cfg, image):
-    location = re.escape(region(cfg))
+def check_image(image):
     require(
         re.fullmatch(
-            rf"[a-z0-9-]+-registry-vpc\.{location}\.cr\.aliyuncs\.com/"
-            r"[a-z0-9._-]+/[a-z0-9._-]+:[\w.-]+",
+            r"ghcr\.io/[a-z0-9][a-z0-9-]*/"
+            r"(?:[a-z0-9]+(?:[._-]+[a-z0-9]+)*/)*"
+            r"[a-z0-9]+(?:[._-]+[a-z0-9]+)*:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}",
             image,
         ),
-        "Use a same-region ACR Enterprise VPC image with an explicit tag",
+        "Use ghcr.io/owner/image:tag with a lowercase path and explicit tag",
     )
 
 
 def check():
     cfg = {
-        "SANDBOX_REGION": "cn-hangzhou",
         "SANDBOX_TEAM_ID": "test",
-        "SOURCE_IMAGE": "example-registry-vpc.cn-hangzhou.cr.aliyuncs.com/team/app:v1",
-        "ACR_VPC_ID": "vpc-example",
-        "ACR_VSWITCH_ID": "vsw-example",
-        "ACR_SECURITY_GROUP_ID": "sg-example",
+        "SOURCE_IMAGE": "ghcr.io/example/app:v1",
+        "GHCR_USERNAME": "example",
+        "GHCR_PASSWORD": "offline",
     }
-    check_image(cfg, cfg["SOURCE_IMAGE"])
+    check_image(cfg["SOURCE_IMAGE"])
     request = build_request(cfg)
     request.validate()
-    registry = request.body.runtime_config.sandbox_config.registry_config
+    sandbox = request.body.runtime_config.sandbox_config
+    registry = sandbox.registry_config
     require(
-        registry.network_config.vpc_id == cfg["ACR_VPC_ID"]
-        and registry.auth_config is None,
-        "Expected VPC access",
+        registry.auth_config.user_name == cfg["GHCR_USERNAME"]
+        and registry.auth_config.password == cfg["GHCR_PASSWORD"]
+        and registry.network_config is None,
+        "Expected GHCR authentication",
     )
     require(
-        request.body.runtime_config.sandbox_config.generation == 2,
-        "Expected generation 2",
+        sandbox.generation == 2 and sandbox.image == cfg["SOURCE_IMAGE"],
+        "Expected generation 2 and the requested image",
     )
 
 
@@ -120,8 +119,8 @@ def run(cfg):
     else:
         raise Invalid("Build still pending. Inspect this template before retrying.")
     with instance(cfg, template, 60) as box:
-        value = box.commands.run("cat /etc/cookbook-release", timeout=10).stdout.strip()
-        require(value == "published", "Template smoke test failed")
+        value = box.commands.run("uname -s", timeout=10).stdout.strip()
+        require(value == "Linux", "Template smoke test failed")
         print(value)
 
 

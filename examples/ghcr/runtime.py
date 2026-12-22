@@ -46,8 +46,12 @@ def need(cfg, *names):
 def region(cfg):
     value = cfg.get("SANDBOX_REGION") or cfg.get("E2B_DOMAIN", "").split(".")[0]
     require(
-        re.fullmatch(r"cn-[a-z0-9-]+", value) and not value.startswith("cn-hongkong"),
-        "Use a supported mainland China SANDBOX_REGION",
+        value == "cn-hongkong"
+        or (
+            re.fullmatch(r"cn-[a-z0-9-]+", value)
+            and not value.startswith("cn-hongkong")
+        ),
+        "Use cn-hongkong or a supported mainland China SANDBOX_REGION",
     )
     return value
 

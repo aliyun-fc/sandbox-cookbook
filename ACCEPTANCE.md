@@ -13,16 +13,17 @@ last_updated: 2026-12-22
 - [ ] 任取子目录单独复制，安装该目录 requirements.txt，执行 `python main.py`。不提供凭证也应看到 OFFLINE OK。
 - [ ] 在根 .env 设置地域与沙箱 API Key，再在 commands/.env（位于 examples 下）覆盖 GREETING。执行该例 `python main.py --preflight` 后再执行 `python main.py --run`。
 - [ ] 按下表逐项确认案例的业务输出和产物。选择固定脚本的模型案例设置 REPLAY=1，正式验收模型协议时改回 0 并准备对应服务。SWE 的模型模式另设 USE_MODEL=1。
-- [ ] 核对 Released、PASS 及控制台实例状态。模板、ACR 镜像、OSS 历史版本和本机 output 需按案例说明分别处理。
+- [ ] 核对 Released、PASS 及控制台实例状态。模板、GHCR 镜像、OSS 历史版本和本机 output 需按案例说明分别处理。
 - [ ] 若要把未实测项目升级为通过，请记录日期、地域、模板种类、失败步骤与清理结果。不要记录凭证或带签名链接。
 
 ## 国内接入改造验收
 
 - [x] 45 个工程逐项核对模型接口、镜像仓库、安装源和网络访问，参见[服务依赖清单](SERVICES.md)。
 - [x] 本地检查 15 个模型入口的北京公共域名与业务空间专属域名，使用模拟响应检查协议与参数。测试不消费百炼额度。
-- [x] 离线构造 ACR 内网拉取请求，解析云效 Flow YAML 并检查发布命令。尚未推送镜像、运行云效任务或构建模板。
+- [x] 离线构造 GHCR 私有镜像拉取请求，解析 GitHub Actions YAML，检查手动触发、发布顺序和读写凭证分离。
 - [ ] 提供北京百炼凭证后，以 REPLAY=0 验证 11 个绘图工程，用 USE_MODEL=1 验证 SWE。另用三个 CLI 模板验证模型响应与网络策略。
-- [ ] 在具备资源的 Team 上复测真实 ACR、Flow、OSS、监控、浏览器及 Windows 工程。Traefik 新增的出站限制也需复测。
+- [ ] 在可访问 GHCR 的地域验证私有镜像拉取和 GitHub Actions 发布，核对包可见性、模板 ID 与实例释放。
+- [ ] 在具备资源的 Team 上复测 OSS、监控、浏览器及 Windows 工程。Traefik 新增的出站限制也需复测。
 
 ## 改造前的线上基线
 
@@ -80,6 +81,6 @@ last_updated: 2026-12-22
 | [让本地测试域名访问沙箱 HTTP 页面](examples/proxy/README.md) | Host 为 demo.local 时收到 preview，其他 Host 被本地拒绝。进程随即关闭监听 | 代理及 Host 检查通过 |
 | [用 Traefik 做定向与加权灰度](examples/traffic/README.md) | 定向请求分别返回 v1 和 v2。普通请求返回两个版本及计数，短样本不要求严格等于 3:1 | 定向与加权路由通过 |
 | [用阿里云 SDK 构建 Base 模板](examples/build/README.md) | 输出 template 和新 ID，状态达到 ready，读到 baked 标记。记下 ID 以便复用或清理 | 请求构造通过，未创建持久模板 |
-| [从阿里云 ACR 企业版私有镜像构建模板](examples/acr/README.md) | 输出 template 和新 ID，状态达到 ready，运行 Linux 命令成功。记下 ID 以便复用或清理 | 请求构造通过，未拉取私有镜像 |
-| [用云效 Flow 发布 Sandbox 模板](examples/flow/README.md) | 输出 template 和新 ID，状态达到 ready，读到 published 标记。记下 ID 以便复用或清理 | 云效配置解析通过，未实际发布 |
+| [从 GHCR 私有镜像构建 Sandbox 模板](examples/ghcr/README.md) | 输出 template 和新 ID，状态达到 ready，运行 Linux 命令成功。记下 ID 以便复用或清理 | 请求构造通过，未拉取私有镜像 |
+| [用 GitHub Actions 发布 Sandbox 模板](examples/actions/README.md) | 输出 template 和新 ID，状态达到 ready，读到 published 标记。记下 ID 以便复用或清理 | GitHub Actions 配置解析通过，未实际发布 |
 | [查询当前指标与过去一天用量](examples/metrics/README.md) | 先打印各指标名、单位与最近的点，再输出聚合组数和累计值。空序列表示该窗口无返回数据，不能当成零 | 两接口均返回 MonitoringServiceNotOpened |

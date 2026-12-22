@@ -61,6 +61,6 @@ runtime.py 在 finally 中终止本次实例。如发生进程强退、创建请
 
 ## 如何准备缺少的 CLI
 
-先在可信的 linux/amd64 镜像中安装并验证 `codex --version`，镜像内不写凭证，将镜像发布到同账号同地域的阿里云 ACR 企业版。按[官方镜像构建流程](https://help.aliyun.com/zh/agent-sandbox/build-a-template-using-a-custom-image)用阿里云 Python SDK 提交该镜像，查询 GetTemplate 至 ready，再将 ID 配给 CODEX_TEMPLATE。
+先在可信的 linux/amd64 镜像中安装并验证 `codex --version`，镜像内不写凭证，源码可保留在 GitHub 私有仓库。如使用 GHCR 私有镜像，请先确认目标内地地域的构建服务能访问 GHCR。按[官方私有镜像构建流程](https://help.aliyun.com/zh/agent-sandbox/build-sandbox-templates-with-ghcr-custom-images)用阿里云 Python SDK 提交该镜像，查询 GetTemplate 至 ready，再将 ID 配给 CODEX_TEMPLATE。
 
 参考[阿里云官方教程](https://help.aliyun.com/zh/agent-sandbox/using-the-cloud-sandbox-via-the-sdk)、[SDK 接入参数](https://help.aliyun.com/zh/agent-sandbox/e2b-sdk-integration-parameter-description)和[兼容范围](https://help.aliyun.com/zh/agent-sandbox/e2b-compatibility-explanation)。本例只覆盖文中列出的验证步骤。

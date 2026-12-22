@@ -28,7 +28,7 @@ python main.py --preflight
 
 ## 国内服务配置
 
-所有案例面向中国内地地域。沙箱域名按 SANDBOX_REGION 生成，百炼独立使用华北 2（北京）。依赖文件指定阿里云 PyPI 镜像。详情见[45 个案例的服务依赖清单](SERVICES.md)。
+43 个案例面向中国内地地域。[GHCR 私有镜像](examples/ghcr/README.md)和 [GitHub Actions 发布](examples/actions/README.md)沿用 GitHub，可使用中国香港地域。沙箱域名按 SANDBOX_REGION 生成，百炼独立使用华北 2（北京）。依赖文件指定阿里云 PyPI 镜像。详情见[45 个案例的服务依赖清单](SERVICES.md)。
 
 模型示例统一读取根目录或本例 .env 中的 `DASHSCOPE_API_KEY`。请使用[北京地域按量付费凭证](https://help.aliyun.com/zh/model-studio/get-api-key)，可选填 `BAILIAN_WORKSPACE_ID` 使用[业务空间专属域名](https://help.aliyun.com/zh/model-studio/regions)。该字段只填 ID。未填时使用北京公共接入点，存量域名可能不支持新特性。默认选用 [qwen3.6-flash](https://help.aliyun.com/zh/model-studio/qwen3-6-flash)。原来的通用模型地址和第三方密钥变量不再读取。
 
@@ -127,13 +127,13 @@ python main.py --preflight
 | 想完成的任务 | 首选环境 | 工程名 |
 |---|---|---|
 | [用阿里云 SDK 构建 Base 模板](examples/build/README.md) | 新建模板 | `build` |
-| [从阿里云 ACR 企业版私有镜像构建模板](examples/acr/README.md) | 新建模板 | `acr` |
-| [用云效 Flow 发布 Sandbox 模板](examples/flow/README.md) | 新建模板 | `flow` |
+| [从 GHCR 私有镜像构建 Sandbox 模板](examples/ghcr/README.md) | 新建模板 | `ghcr` |
+| [用 GitHub Actions 发布 Sandbox 模板](examples/actions/README.md) | 新建模板 | `actions` |
 | [查询当前指标与过去一天用量](examples/metrics/README.md) | 无需实例 | `metrics` |
 
 ## 官网实践教程索引
 
-其中两篇涉及海外发布和镜像仓库的教程仅用作来源对照，实施路径已改成云效和 ACR。按 2026-12-22 获取的[极速版实践教程目录](https://help.aliyun.com/zh/agent-sandbox/practical-tutorial/)逐篇对应。每篇选取可独立验证的流程，完整生产环境设置请参阅原文。
+按 2026-12-22 获取的[极速版实践教程目录](https://help.aliyun.com/zh/agent-sandbox/practical-tutorial/)逐篇对应。每篇选取可独立验证的流程，完整生产环境设置请参阅原文。
 
 | 官方教程 | 对应工程 |
 |---|---|
@@ -143,9 +143,9 @@ python main.py --preflight
 | [构建 SWE Agent](https://help.aliyun.com/zh/agent-sandbox/building-the-swe-agent) | [修复一个缺陷并独立判分](examples/swe/README.md) |
 | [查询监控与资源用量](https://help.aliyun.com/zh/agent-sandbox/query-monitoring-and-resource-usage-via-openapi) | [查询当前指标与过去一天用量](examples/metrics/README.md) |
 | [挂载 Skill](https://help.aliyun.com/zh/agent-sandbox/mount-skill-for-agent-in-sandbox) | [向 Agent 安装并更新 Skill](examples/skill/README.md) |
-| [GitHub Actions 发布模板](https://help.aliyun.com/zh/agent-sandbox/publish-a-sandbox-template-with-github-actions) | [用云效 Flow 发布 Sandbox 模板](examples/flow/README.md) |
+| [GitHub Actions 发布模板](https://help.aliyun.com/zh/agent-sandbox/publish-a-sandbox-template-with-github-actions) | [用 GitHub Actions 发布 Sandbox 模板](examples/actions/README.md) |
 | [Traefik 灰度](https://help.aliyun.com/zh/agent-sandbox/using-traefik-for-service-traffic-grayscale-forwarding) | [用 Traefik 做定向与加权灰度](examples/traffic/README.md) |
-| [GHCR 私有镜像](https://help.aliyun.com/zh/agent-sandbox/build-sandbox-templates-with-ghcr-custom-images) | [从阿里云 ACR 企业版私有镜像构建模板](examples/acr/README.md) |
+| [GHCR 私有镜像](https://help.aliyun.com/zh/agent-sandbox/build-sandbox-templates-with-ghcr-custom-images) | [从 GHCR 私有镜像构建 Sandbox 模板](examples/ghcr/README.md) |
 | [OpenClaw](https://help.aliyun.com/zh/agent-sandbox/openclaw-custom-image) | [在沙箱里调用 OpenClaw 本地 Agent](examples/openclaw/README.md) |
 | [Claude Code](https://help.aliyun.com/zh/agent-sandbox/claude-code-custom-image-1) | [Claude Code 生成并回读文件](examples/claude/README.md) |
 | [Windows Computer Use](https://help.aliyun.com/zh/agent-sandbox/use-the-windows-computer-use-sandbox) | [在 Windows 操作记事本并截图](examples/windows-notepad/README.md) |
@@ -153,4 +153,4 @@ python main.py --preflight
 
 ## 维护与检查
 
-`python3 verify.py` 仅用标准库核查文件、链接和目录独立性。若要运行离线集成检查，在独立虚拟环境中执行 `python -m pip install -r verify-requirements.txt` 和 `python verify.py --full`。验证环境使用较新的管理 SDK，交付时也应按每个目录的 requirements.txt 复查。runtime.py 是供单独分发的相同副本，检查脚本会检测差异。
+`python3 verify.py` 仅用标准库核查文件、链接和目录独立性。若要运行离线集成检查，在独立虚拟环境中执行 `python -m pip install -r verify-requirements.txt` 和 `python verify.py --full`。验证环境使用较新的管理 SDK，交付时也应按每个目录的 requirements.txt 复查。每个工程自带 runtime.py。检查脚本分别核对两个 GitHub 工程与其余工程的副本一致性，两组的地域校验范围不同。

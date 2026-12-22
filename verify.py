@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parent
 EXAMPLES = ROOT / "examples"
+GITHUB_PROJECTS = {"ghcr", "actions"}
 
 
 def check(ok, message):
@@ -56,13 +57,16 @@ def structure():
             ):
                 continue
             content = file.read_text("utf-8")
+            if path.name not in GITHUB_PROJECTS:
+                check(
+                    "ghcr.io" not in content and "github.com" not in content,
+                    f"Unexpected GitHub dependency in {file}",
+                )
             for old in (
                 "MODEL_URL",
                 "MODEL_API_KEY",
                 "CODEX_API_KEY",
                 "ANTHROPIC_API_KEY",
-                "ghcr.io",
-                "github.com",
                 "api.openai.com",
                 "api.anthropic.com",
                 "docker.io",
@@ -87,9 +91,10 @@ def structure():
             "--run",
         ):
             check(step in body, f"Missing {step} in {path}")
+        reference = "ghcr" if path.name in GITHUB_PROJECTS else "lifecycle"
         check(
             (path / "runtime.py").read_bytes()
-            == (projects[0] / "runtime.py").read_bytes(),
+            == (EXAMPLES / reference / "runtime.py").read_bytes(),
             f"Runtime drift: {path}",
         )
         for script in path.glob("*.py"):
@@ -191,16 +196,32 @@ def bailian_checks(recipe, name, runtime, config):
 def integration(projects):
     import yaml
 
-    flow = yaml.safe_load((EXAMPLES / "flow/publish.yml").read_text("utf-8"))
-    check(flow["sources"]["cookbook"]["type"] == "codeup", "Expected Codeup")
-    step = flow["stages"]["release"]["jobs"]["build"]["steps"]["publish"]
+    workflow = yaml.safe_load((EXAMPLES / "actions/publish.yml").read_text("utf-8"))
+    check(set(workflow["on"]) == {"workflow_dispatch"}, "Manual releases only")
     check(
-        step["step"] == "Command" and "docker push" in step["with"]["run"],
-        "Missing publish step",
+        workflow["permissions"] == {"contents": "read", "packages": "write"},
+        "Unexpected workflow permissions",
+    )
+    job = workflow["jobs"]["build"]
+    check(job["environment"] == "sandbox-release", "Missing release environment")
+    steps = [step for step in job["steps"] if "run" in step]
+    prepare, preflight, publish, smoke = steps
+    check(
+        "ghcr.io/" in prepare["run"]
+        and "--preflight" in preflight["run"]
+        and "docker push" in publish["run"]
+        and "--password-stdin" in publish["run"]
+        and "--run" in smoke["run"],
+        "Unexpected publish sequence",
+    )
+    check(
+        publish["env"]["GH_TOKEN"] == "${{ secrets.GITHUB_TOKEN }}"
+        and smoke["env"]["GHCR_PASSWORD"] == "${{ secrets.GHCR_PASSWORD }}"
+        and preflight["env"] == smoke["env"],
+        "Keep push and pull credentials separate",
     )
     model_count = 0
-    sys.path.insert(0, str(projects[0]))
-    import runtime
+    runtime = module(EXAMPLES / "lifecycle/runtime.py")
 
     config = {"SANDBOX_REGION": "cn-hangzhou", "E2B_API_KEY": "offline"}
     for override in (
@@ -243,19 +264,60 @@ def integration(projects):
     sdk.create.return_value.kill.assert_called_once_with()
     check(sdk.create.call_args.kwargs["retries"] == 0, "Unexpected create retries")
     for path in projects:
-        runtime.HERE = path
+        runtime = module(path / "runtime.py")
+        sys.modules["runtime"] = runtime
+        try:
+            runtime.connection({**config, "SANDBOX_REGION": "cn-hongkong"})
+        except runtime.Invalid:
+            check(path.name not in GITHUB_PROJECTS, "Expected Hong Kong support")
+        else:
+            check(path.name in GITHUB_PROJECTS, f"Unexpected region in {path}")
         recipe = module(path / "main.py")
         recipe.check()
         if hasattr(recipe, "validate_bailian"):
             bailian_checks(recipe, path.name, runtime, config)
             model_count += 1
-        if hasattr(recipe, "check_image"):
-            try:
-                recipe.check_image(config, "registry.invalid/demo/app:v1")
-            except runtime.Invalid:
-                pass
-            else:
-                raise AssertionError("Accepted non-ACR host")
+        if path.name in GITHUB_PROJECTS:
+            release = {
+                **config,
+                "SANDBOX_REGION": "cn-hongkong",
+                "SANDBOX_TEAM_ID": "test",
+                "ALIBABA_CLOUD_ACCESS_KEY_ID": "offline",
+                "ALIBABA_CLOUD_ACCESS_KEY_SECRET": "offline",
+                "SOURCE_IMAGE": "ghcr.io/example/project/my-app:run-1-1",
+                "GHCR_USERNAME": "example",
+                "GHCR_PASSWORD": "offline",
+            }
+            recipe.validate(release)
+            with (
+                patch.object(recipe, "client") as client,
+                patch.object(recipe, "instance") as instance,
+            ):
+                api = client.return_value
+                api.create_template.return_value.body.template_id = "test-template"
+                api.get_template.return_value.body.status.state = "ready"
+                box = instance.return_value.__enter__.return_value
+                command, result = (
+                    ("cat /etc/cookbook-release", "published")
+                    if path.name == "actions"
+                    else ("uname -s", "Linux")
+                )
+                box.commands.run.return_value.stdout = result
+                recipe.run(release)
+                instance.assert_called_once_with(release, "test-template", 60)
+                box.commands.run.assert_called_once_with(command, timeout=10)
+            for image in (
+                "registry.invalid/demo/app:v1",
+                "ghcr.io.invalid/demo/app:v1",
+                "https://ghcr.io/demo/app:v1",
+                "ghcr.io/demo/app",
+                "ghcr.io/demo/app:v1\n",
+            ):
+                try:
+                    recipe.check_image(image)
+                except runtime.Invalid:
+                    continue
+                raise AssertionError("Accepted invalid GHCR image")
         with patch.dict(os.environ, {}, clear=True):
             try:
                 recipe.validate({})
